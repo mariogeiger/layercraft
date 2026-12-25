@@ -537,8 +537,9 @@ fn the_pass_after_a_filament_change_goes_without_the_fan() {
     assert_eq!(fans, [vec![0.4], vec![0.0], vec![0.4]]);
 }
 
-/// A short move inside the part slides along the layer, unless it crosses a laid bead: then it
-/// lifts, and it pulls no filament back.
+/// A short move slides along the layer, unless it crosses a laid bead: then it lifts, its filament
+/// pulled back first. Lifted under pressure, the nozzle left a hair at the free end of a thin wall,
+/// where the lift's helix swings it out over the air.
 #[test]
 fn a_short_move_lifts_over_a_laid_bead_it_crosses() {
     let p = params();
@@ -569,18 +570,22 @@ fn a_short_move_lifts_over_a_laid_bead_it_crosses() {
         let moves = &program.passes[0].moves;
         let first = moves.iter().position(|m| m.e > 0.0).unwrap();
         let second = moves.iter().rposition(|m| m.e > 0.0).unwrap();
-        let (mut z, mut pulled) = (0.0f64, false);
+        // The highest it goes, and how much filament is pulled back as it first leaves the layer.
+        let (mut z, mut held, mut at_lift) = (0.0f64, 0.0, None);
         for m in &moves[first..second] {
+            held = (held - m.e).max(0.0);
             z = m.to.map_or(z, |t| z.max(t[2]));
-            pulled |= m.e < 0.0;
+            if z > 0.2 + 1e-9 {
+                at_lift = at_lift.or(Some(held));
+            }
         }
-        (z, pulled)
+        (z, at_lift)
     };
     let (slid, _) = highest_between(&compiled(&layer(false), &p));
-    let (lifted, pulled) = highest_between(&compiled(&layer(true), &p));
+    let (lifted, held) = highest_between(&compiled(&layer(true), &p));
     assert!((slid - 0.2).abs() < 1e-9, "stays on the layer: {slid}");
     assert!((lifted - (0.2 + p.z_hop)).abs() < 1e-9, "over the bead by the hop: {lifted}");
-    assert!(!pulled, "a hidden move keeps its filament");
+    assert!(held.is_some_and(|e| (e - p.retract_length).abs() < 1e-9), "lifts under pressure: {held:?}");
 }
 
 #[test]

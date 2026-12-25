@@ -2,6 +2,17 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.25.1
+
+### Fixed
+
+- No more hairs at the free end of a thin wall: the nozzle never lifts with its filament under
+  pressure. A short travel that crosses a laid bead (0.14.2) lifted over it with nothing pulled
+  back, on the grounds that it stayed inside the part; at a part's edge the lift's helix swung the
+  nozzle 2.4 mm out over the air and drew a hair there. Off a robot's suspension test piece, 239
+  lifts were so made, 123 of them on the end of one curved wall, where the owner found the hairs.
+  A travel that crosses a bead now retracts first, however short.
+
 ## 0.25.0
 
 ### Changed

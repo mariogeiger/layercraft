@@ -237,7 +237,7 @@ pub struct MotionParams {
     pub retract_length: f64,
     pub retract_speed: f64,
     pub deretract_speed: f64,
-    /// Travels shorter than this are made without retracting.
+    /// Travels shorter than this slide without retracting, unless they cross a laid bead.
     pub retract_min_travel: f64,
     /// How far short of its start a loop stops, in mm.
     pub seam_gap: f64,

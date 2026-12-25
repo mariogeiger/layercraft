@@ -1,11 +1,11 @@
 //! From ordered beads to the program: travels, retractions, wipes and lifts, layer by layer.
 //!
 //! On a bent layer every bead is cut where the layer bends (`leaf`), each piece laying its exact
-//! mean section. A travel longer than the retraction's minimum pulls the filament back and climbs
-//! straight up over the highest the layer reaches on its way: left under pressure, the nozzle
-//! would draw a string behind it, wherever it goes. A shorter one slides along the layer, unless
-//! it crosses a bead laid at this height: that one lifts too, nothing pulled back. The helix is
-//! kept for where the layer is level around the nozzle. A pass starts over its layer's highest
+//! mean section. The nozzle leaves the layer only with its filament pulled back: left under pressure,
+//! it would draw a string behind it, wherever it goes, and the helix it climbs may swing it past the
+//! part's edge. A travel longer than the retraction's minimum, or that crosses a bead laid at this
+//! height, so retracts and climbs straight up over the highest the layer reaches on its way; any
+//! other slides along the layer. The helix is kept for where the layer is level around the nozzle. A pass starts over its layer's highest
 //! point, the pass before left at least over its own; done, its beads keep the room the nozzle's
 //! face leaves them over the cuts of the layer below (`room`).
 
@@ -301,8 +301,8 @@ impl State {
         self.travel([start[0], start[1], leaf.z(start)], arriving.travel.speed);
     }
 
-    /// Moves to `start` on the layer `leaf`: short hops slide along it, or lift over the laid bead
-    /// they `cross`, and longer ones retract and lift. Leaving takes the parameters of the bead
+    /// Moves to `start` on the layer `leaf`: a short travel slides along it; a longer one, or one
+    /// that would `cross` a laid bead, retracts and lifts. Leaving takes the parameters of the bead
     /// left, `leaving`, whose string it breaks; arriving takes those of the bead reached,
     /// `arriving`. From where a pass starts, which is unknown, the nozzle goes over the layer's
     /// highest point by the hop.
@@ -315,10 +315,8 @@ impl State {
         cross: bool,
     ) {
         let d = (start[0] - self.at[0]).hypot(start[1] - self.at[1]);
-        if !self.placed || d > leaving.retract_min_travel {
+        if !self.placed || cross || d > leaving.retract_min_travel {
             self.retract(leaving);
-            self.hop(leaving, arriving, start, leaf);
-        } else if cross {
             self.hop(leaving, arriving, start, leaf);
         } else {
             self.glide(leaf, start, arriving.travel.speed);
