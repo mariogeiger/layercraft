@@ -314,16 +314,17 @@ pub fn islands(
             lay: rolls.map_or(Lay::Hatch, Lay::Rolls),
         },
     ];
-    // A strip of the laid areas narrower than two dense lines takes one bead along it, whichever
-    // areas it runs through, sparse infill's too, and each stretch of it the role of its area;
-    // a bridge's strands hang across whatever they span.
+    // A strip of the dense areas narrower than two of their lines takes one bead along it, each
+    // stretch of it the role of its area. A bridge's strands hang across whatever they span, and
+    // sparse infill, which the region stage lays only where it is wide enough for its lines, holds
+    // no strip: one found there would be a stray stroke in the open.
     let s = bead_spacing(solid, h);
-    let lined = union(&union(&pass.top_surface, &pass.solid)?, &pass.sparse)?;
-    let (thin, wide) = strips(&lined, s)?;
+    let (thin, wide) = strips(&union(&pass.top_surface, &pass.solid)?, s)?;
     // What the dense areas' insets leave, for the gap fill with the strips.
     let mut residue: Region = Vec::new();
     for Area { role, region, width, spacing, lay } in areas {
-        let region = if role.strand() { region.clone() } else { intersection(region, &wide)? };
+        let lined = role.kind == Kind::Solid && !role.strand();
+        let region = if lined { intersection(region, &wide)? } else { region.clone() };
         if region.is_empty() {
             continue;
         }

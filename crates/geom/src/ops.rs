@@ -39,6 +39,11 @@ pub const RESOLUTION_MM: f64 = 1e-3;
 /// The smallest interior angle kept sharp by an offset; sharper corners are clipped (radians).
 const MITER_MIN_ANGLE: f64 = 0.1;
 
+/// The smallest interior angle an opening grows back sharp: a right angle, less the lattice's
+/// rounding. A sharper corner of the shrunk region is where two sides close in on a neck, and its
+/// mitre would run on into it.
+const OPENED_MIN_ANGLE: f64 = 1.5;
+
 /// How far one stage of a disc offset goes, in mm. The edges of a contour moved past what it
 /// bounds all cross: an erosion deep past a thin band, the common case, costs the square of its
 /// edges. The disc's erosions and dilations add up, `E(E(A, a), b) = E(A, a + b)`, so that stages
@@ -126,6 +131,11 @@ fn boolean(a: &Region, b: &Region, rule: OverlayRule) -> Result<Region, GeomErro
 
 /// The region grown by `distance` (shrunk when negative), with mitred corners.
 pub fn offset(region: &Region, distance: f64) -> Result<Region, GeomError> {
+    mitred(region, distance, MITER_MIN_ANGLE)
+}
+
+/// The region grown by `distance`, its corners mitred down to `sharpest`, clipped below (radians).
+fn mitred(region: &Region, distance: f64, sharpest: f64) -> Result<Region, GeomError> {
     check_region(region)?;
     check_value(distance)?;
     let steps = (distance * STEPS).round() as i64;
@@ -135,7 +145,7 @@ pub fn offset(region: &Region, distance: f64) -> Result<Region, GeomError> {
     if steps == 0 {
         return Ok(region.clone());
     }
-    let angle = Angle::from_radians(MITER_MIN_ANGLE).ok_or(GeomError::Engine("miter angle".into()))?;
+    let angle = Angle::from_radians(sharpest).ok_or(GeomError::Engine("miter angle".into()))?;
     let style = IntOutlineStyle::new(steps).line_join(IntLineJoin::Miter(angle));
     let shapes =
         region_to_lattice(region).outline(&style).map_err(|e| GeomError::Engine(format!("{e:?}")))?;
@@ -475,13 +485,14 @@ fn rejoined(pieces: Vec<Vec<Lattice>>, cuts: &BTreeSet<Lattice>) -> Vec<Vec<Latt
     joined
 }
 
-/// The region without its parts narrower than `2r`: shrunk by `r`, then grown back.
+/// The region without its parts narrower than `2r`: shrunk by `r`, then grown back. Right and
+/// blunt corners stay whole; the tip of a sharper one is narrow, and goes.
 pub fn opening(region: &Region, r: f64) -> Result<Region, GeomError> {
     if r <= 0.0 || region.is_empty() {
         return Ok(region.clone());
     }
     let core = offset(region, -r)?;
-    intersection(&offset(&core, r)?, region)
+    intersection(&mitred(&core, r, OPENED_MIN_ANGLE)?, region)
 }
 
 /// Triangles covering the region exactly, without overlap: their corners, on the lattice, and

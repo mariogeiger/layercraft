@@ -41,6 +41,7 @@ fn region_params() -> RegionParams {
         sparse_gap: 4.0,
         bridge_width: 0.4,
         min_sparse_area: 0.0,
+        skin_span: 0.0,
         supports: SupportParams {
             max_bridge: None,
             top_gap: 0.2,
@@ -483,7 +484,8 @@ fn a_strip_too_thin_for_two_lines_takes_one_bead_along_it() {
     };
     let (regions, paths) = paths_of(&mesh);
     let i = 7;
-    let band = &regions.passes[i].sparse;
+    let band = &regions.passes[i].solid;
+    assert!(regions.passes[i].sparse.is_empty());
     assert!(area(band) > 0.0);
     let beads: Vec<&Path> = paths.passes[i].paths.iter().filter(|p| p.role.kind != Kind::Wall).collect();
     assert!(beads.iter().all(|p| p.role == Role::SOLID), "{beads:?}");
@@ -503,6 +505,30 @@ fn a_strip_too_thin_for_two_lines_takes_one_bead_along_it() {
         .sum();
     let slab = area(band) * 0.2;
     assert!((plastic / slab - 1.0).abs() < 0.03, "{plastic} mm³ of beads for a {slab} mm³ band");
+}
+
+#[test]
+fn sparse_infill_round_a_hole_takes_no_stray_stroke() {
+    // A block with a round hole: the strips once cut the sparse area too, and laid flecks along
+    // the hole's facets and strokes in the open between the lines.
+    let circle: Vec<Point> = (0..48)
+        .rev()
+        .map(|k| (std::f64::consts::TAU * f64::from(k) / 48.0).sin_cos())
+        .map(|(s, c)| [10.0 + 2.0 * c, 10.0 + 2.0 * s])
+        .collect();
+    let square = vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]];
+    let pass = layercraft_region::RegionPass {
+        index: 5,
+        top: 1.2,
+        height: 0.2,
+        sparse: vec![vec![square, circle]],
+        ..Default::default()
+    };
+    let regions = Regions { carrier: Default::default(), passes: vec![pass] };
+    let paths = trace(&regions, &Field::uniform(PATHS)).unwrap();
+    let beads = &paths.passes[0].paths;
+    assert!(!beads.is_empty());
+    assert!(beads.iter().all(|p| p.role == Role::SPARSE), "{beads:?}");
 }
 
 #[test]

@@ -2,6 +2,27 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.26.0
+
+### Changed
+
+- A skin runs on under narrow ribs and posts. Where a post or a thin wall rises from a floor, the
+  floor's top layers stopped round it, for the inside goes on there: every strand was cut in two,
+  and under a wall 2 mm thick a slit split the whole skin. A top or bottom shell wider than
+  10 mm (`skin_span`) now crosses, solid, any sparse infill narrower than that. The ring under a
+  slope is no such skin, and a cone's core stays sparse. The owner's remark, on a robot's chassis.
+- A band narrower than the gap between sparse lines, 2.7 mm at 15 %, is solid. It held scraps of
+  lines: a post 9 mm across round its screw's pilot hole now is full rings for the screw to bite
+  in. With the changes below, that chassis takes 273.5 min instead of 294.1, 2.7 % more filament,
+  and 42,637 strokes instead of 61,569.
+
+### Fixed
+
+- No more flecks in sparse infill: the strips too thin for dense lines were sought in the sparse
+  areas too, and left strokes under a millimetre along round walls, and some in the open.
+- What is narrower than a width is found next to sharp corners too (`opening`): the mitre of the
+  cusp where a neck begins ran on into the neck, which so passed for wide.
+
 ## 0.25.1
 
 ### Fixed

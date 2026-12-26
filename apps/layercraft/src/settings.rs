@@ -136,6 +136,7 @@ pub fn read(
             },
             bridge_width: nozzle,
             min_sparse_area: q.min_sparse_area,
+            skin_span: q.skin_span,
             supports: q.supports.clone(),
         },
         path: PathParams {

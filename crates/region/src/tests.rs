@@ -20,6 +20,7 @@ const PARAMS: RegionParams = RegionParams {
     sparse_gap: 2.0,
     bridge_width: 0.4,
     min_sparse_area: 15.0,
+    skin_span: 0.0,
     supports: SUPPORTS,
 };
 
@@ -250,6 +251,68 @@ fn a_thin_rib_stands_on_solid() {
     }
     // Deeper, the whole inside is sparse again.
     assert!(area(&regions.passes[8].sparse) > 200.0);
+}
+
+#[test]
+fn a_skin_runs_on_under_a_narrow_post() {
+    // A post 7 mm wide on a 40 mm plate: under it the inside goes on, and the plate's skin left a
+    // hole there, every strand stopping on one side and starting again on the other. A skin that
+    // spans 10 mm runs on across it; the post above stays sparse, and so does the skin's hole
+    // under a post wider than the span.
+    for (side, runs_on) in [(7.0, true), (20.0, false)] {
+        let mesh = Mesh {
+            bodies: vec![
+                cuboid("plate", [0.0; 3], [40.0, 40.0, 3.0]),
+                cuboid("post", [10.0, 10.0, 3.0], [10.0 + side, 10.0 + side, 6.0]),
+            ],
+            ..Mesh::default()
+        };
+        let sections =
+            section(&mesh, &Layering { first_layer_height: 0.2, layer_height: 0.2, foliation: None })
+                .unwrap();
+        let params = RegionParams { skin_span: 10.0, ..PARAMS };
+        let regions = split(&sections, &Field::uniform(params)).unwrap();
+        // Layers 12 to 14 are the skin, 8 the plate's inside, 20 the post's.
+        for layer in &regions.passes[12..15] {
+            assert_eq!(layer.sparse.is_empty(), runs_on, "{side} mm post, layer {}", layer.index);
+        }
+        assert!(area(&regions.passes[8].sparse) > 1000.0);
+        assert!(area(&regions.passes[20].sparse) > 20.0, "{side} mm post");
+    }
+}
+
+#[test]
+fn a_band_narrower_than_the_sparse_gap_is_solid() {
+    // Within its walls a rail 3 mm wide leaves a band 1.3 mm wide, over the smallest sparse area
+    // but under the 2 mm between sparse lines: solid all along. One 5 mm wide leaves 3.3 mm.
+    for (width, sparse) in [(3.0, false), (5.0, true)] {
+        let rail = cuboid("rail", [0.0; 3], [40.0, width, 3.0]);
+        let mesh = Mesh { bodies: vec![rail], ..Mesh::default() };
+        let sections =
+            section(&mesh, &Layering { first_layer_height: 0.2, layer_height: 0.2, foliation: None })
+                .unwrap();
+        let middle = &split(&sections, &Field::uniform(PARAMS.clone())).unwrap().passes[7];
+        assert_eq!(!middle.sparse.is_empty(), sparse, "{width} mm rail");
+        assert_eq!(middle.solid.is_empty(), sparse, "{width} mm rail");
+    }
+}
+
+#[test]
+fn a_ring_under_a_slope_is_no_skin_to_run_on() {
+    // A stepped cone, 1 mm in at every step of three layers: each step's shells are a ring as
+    // narrow, and its core stays sparse although narrower than the span.
+    let steps = (0..4).map(|k| {
+        let (a, z) = (f64::from(k), 0.6 * f64::from(k));
+        cuboid("step", [a, a, z], [16.0 - a, 16.0 - a, z + 0.6])
+    });
+    let mesh = Mesh { bodies: steps.collect(), ..Mesh::default() };
+    let sections =
+        section(&mesh, &Layering { first_layer_height: 0.2, layer_height: 0.2, foliation: None }).unwrap();
+    let split_by = |skin_span| {
+        split(&sections, &Field::uniform(RegionParams { skin_span, ..PARAMS })).unwrap().passes[4].clone()
+    };
+    assert!(area(&split_by(0.0).sparse) > 50.0);
+    assert_eq!(split_by(14.0), split_by(0.0));
 }
 
 #[test]

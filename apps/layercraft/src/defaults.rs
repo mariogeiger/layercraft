@@ -136,6 +136,8 @@ pub struct Quality {
     /// the walls (a share of its bead), and its lines' turn from each solid's own axis.
     pub sparse_density: f64,
     pub min_sparse_area: f64,
+    /// The widest rib or post a skin runs on under, solid, rather than stop around it.
+    pub skin_span: f64,
     pub infill_wall_overlap: f64,
     pub infill_angle: f64,
     /// The faces laid in one direction, side by side.
@@ -290,6 +292,7 @@ const STANDARD: Quality = Quality {
     one_wall_on_top: true,
     sparse_density: 0.15,
     min_sparse_area: 15.0,
+    skin_span: 10.0,
     infill_wall_overlap: 0.15,
     infill_angle: 45.0,
     monotone: &[Face::Top, Face::Bottom],

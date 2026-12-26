@@ -895,3 +895,25 @@ fn lists_sets_and_chains_hold_what_they_were_given() {
     let found = crate::sets::chains(&neighbours);
     assert_eq!(found, vec![(vec![0, 1, 2], false), (vec![2, 3, 4, 2], false), (vec![5, 6, 7], true)]);
 }
+
+#[test]
+fn an_opening_leaves_a_neck_out_and_keeps_right_corners() {
+    // A 20 × 10 mm plate with a round hole 1.5 mm from its left side: opened by 1.35 mm, the neck
+    // between them goes, where mitres run on from the cusps on either side once filled it. The
+    // plate's square corners stay whole.
+    let hole: Vec<Point> = (0..96)
+        .rev()
+        .map(|k| (std::f64::consts::TAU * f64::from(k) / 96.0).sin_cos())
+        .map(|(s, c)| [4.0 + 2.5 * c, 5.0 + 2.5 * s])
+        .collect();
+    let plate: Region = vec![vec![vec![[0.0, 0.0], [20.0, 0.0], [20.0, 10.0], [0.0, 10.0]], hole]];
+    let opened = opening(&plate, 1.35).unwrap();
+    let within = |x: f64, y: f64, r: f64| {
+        let box_ = vec![vec![vec![[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]]]];
+        area(&intersection(&opened, &box_).unwrap()) / (4.0 * r * r)
+    };
+    assert_eq!(within(0.75, 5.0, 0.7), 0.0, "the neck");
+    for (x, y) in [(0.05, 0.05), (19.95, 0.05), (19.95, 9.95), (0.05, 9.95), (12.0, 5.0)] {
+        assert!((within(x, y, 0.05) - 1.0).abs() < 1e-3, "at {x}, {y}");
+    }
+}

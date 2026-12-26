@@ -13,15 +13,15 @@
 //! bead's width onto the support at its ends; over sparse infill, only where it is wide enough
 //! to span a gap between the sparse lines (`sparse_gap`) — a narrower band rests on them. Over
 //! shallower air, as an engraving a layer deep, a strand would lie on the floor and fill it.
-//! Sparse infill under `min_sparse_area` is solid; first-layer beads are wider, to grip the bed.
+//! Sparse infill narrower than `sparse_gap` or under `min_sparse_area` is solid; a skin crosses
+//! what is narrower than `skin_span` (`runs_on`). First-layer beads are wider, to grip the bed.
 //! With `one_wall_on_top`, inner walls stay only under the layer above, the top reaching the
-//! outer wall. A layer keeps the sections below and above it and its `supports`, each column in
-//! its filament's pass (`filaments`); each shape is split by the parameters at its centroid
-//! (`layercraft_tune`), each material in its own pass, walled alone, judged against the layer.
+//! outer wall. A layer keeps the sections beside it and its `supports`, by filament (`filaments`);
+//! each shape is split by the parameters at its centroid, each material walled alone.
 
 use layercraft_geom::{
-    Carrier, GeomError, Moments, Region, Shape, Warp, bead_spacing, difference, intersection, offset,
-    opening, signed_area, union,
+    Carrier, GeomError, Moments, RESOLUTION_MM, Region, Shape, Warp, bead_spacing, difference, intersection,
+    offset, opening, signed_area, union,
 };
 use layercraft_section::{Layer, Sections};
 use layercraft_tune::{Field, TuneError};
@@ -56,6 +56,10 @@ pub struct RegionParams {
     /// Pieces of sparse infill smaller than this are solid, in mm².
     #[serde(default)]
     pub min_sparse_area: f64,
+    /// A top or bottom shell wider than this runs on, solid, across sparse infill narrower than
+    /// this, in mm; 0, it stops at every rib and post.
+    #[serde(default)]
+    pub skin_span: f64,
     /// How the parts of layers that nothing holds up are supported: always, wherever a layer
     /// hangs, so that no bead is laid over air with nothing to hold it.
     pub supports: SupportParams,
@@ -206,6 +210,9 @@ fn check(params: &RegionParams) -> Result<(), RegionError> {
     }
     if !params.sparse_gap.is_finite() || params.sparse_gap < 0.0 {
         return Err(RegionError::BadParams("sparse gap must be finite and not negative".into()));
+    }
+    if !params.skin_span.is_finite() || params.skin_span < 0.0 {
+        return Err(RegionError::BadParams("skin span must be finite and not negative".into()));
     }
     if params.walls > 50 || params.top_layers > 200 || params.bottom_layers > 200 {
         return Err(RegionError::BadParams("too many walls or shell layers".into()));
@@ -499,6 +506,27 @@ struct Around<'a> {
     sparse_below: Option<&'a Region>,
 }
 
+/// Where the shells run on over the sparse infill `deep`: its parts narrower than `span` that
+/// touch a shell wider than `span`. Under a rib or a post the inside goes on, so the skin around
+/// it would stop, every strand cut in two, and start again past it. A shell that is itself narrow,
+/// the ring under a slope, runs on across nothing: it would fill a whole cone.
+fn runs_on(shells: &Region, deep: &Region, span: f64) -> Result<Region, RegionError> {
+    let skin = opening(shells, span / 2.0)?;
+    if span <= 0.0 || skin.is_empty() || deep.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Shapes that share an edge overlap once one is grown by more than a sliver.
+    let reach = offset(&skin, 10.0 * RESOLUTION_MM)?;
+    let mut crossed = Vec::new();
+    for shape in difference(deep, &opening(deep, span / 2.0)?)? {
+        let shape = vec![shape];
+        if !intersection(&shape, &reach)?.is_empty() {
+            crossed.extend(shape);
+        }
+    }
+    Ok(crossed)
+}
+
 /// Splits one part of layer `i`, `region` with `inside` inside its walls, by its parameters `p`.
 fn split_part(
     i: usize,
@@ -551,11 +579,14 @@ fn split_part(
         None => Vec::new(),
     };
     let top_surface = difference(&top_reach, next)?;
-    // A small piece of sparse infill would be a line or two holding nothing up: solid.
-    let deep: Region = intersection(&intersection(inside, &above)?, &below)?
+    // A band narrower than the gap between sparse lines takes scraps of them, and a small piece
+    // a line or two holding nothing up: solid.
+    let deep = intersection(&intersection(inside, &above)?, &below)?;
+    let deep: Region = opening(&deep, p.sparse_gap / 2.0)?
         .into_iter()
         .filter(|shape| shape.iter().map(|c| signed_area(c)).sum::<f64>() >= p.min_sparse_area)
         .collect();
+    let deep = difference(&deep, &runs_on(&difference(inside, &deep)?, &deep, p.skin_span)?)?;
     let shells = difference(inside, &deep)?;
     let solid = difference(&shells, &top_surface)?;
     // What is not held up from below: over air (the layer below is absent) and over
