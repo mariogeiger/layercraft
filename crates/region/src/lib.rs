@@ -385,10 +385,11 @@ pub fn split(sections: &Sections, field: &Field<RegionParams>) -> Result<Regions
     let mut layer_parts: Vec<Parts> = Vec::with_capacity(sections.layers.len());
     let mut slender: Vec<Vec<(usize, Region)>> = Vec::with_capacity(sections.layers.len());
     let mut areas: Vec<Region> = Vec::with_capacity(sections.layers.len());
-    for layer in &sections.layers {
+    for (i, layer) in sections.layers.iter().enumerate() {
+        let above = sections.layers.get(i + 1).map_or(NOTHING, |next| &next.region);
         let (mut walled, mut single, mut area) = (Vec::new(), Vec::new(), Vec::new());
         for (p, material, shapes) in parts(layer, field)? {
-            let sorted = slender::sort(&shapes, &p, layer.index, layer.height)?;
+            let sorted = slender::sort(&shapes, above, &p, layer.index, layer.height)?;
             area.extend([&sorted.walled, &sorted.slender, &sorted.unlaid].into_iter().flatten().cloned());
             walled.push((p, material, sorted.walled));
             single.push((material, sorted.slender));

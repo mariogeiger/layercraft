@@ -177,6 +177,25 @@ fn an_inner_wall_runs_only_where_its_bead_passes() {
     assert!(area(&intersection(&filled, &neck).unwrap()) > 0.5, "the neck's band is filled");
 }
 
+/// A plate whose upper layers reach `lean` past the first all round: the first is drawn in by
+/// 0.15 mm less the lean, so what stands on it hangs by 0.15 mm or its own lean, never by both.
+#[test]
+fn the_first_layer_is_drawn_in_from_the_outline_of_the_layer_above() {
+    for (lean, drawn_in) in [(-0.1, 0.15), (0.0, 0.15), (0.1, 0.05), (0.2, 0.0)] {
+        let foot = cuboid("foot", [0.0; 3], [10.0, 10.0, 0.2]);
+        let rest = cuboid("rest", [-lean, -lean, 0.2], [10.0 + lean, 10.0 + lean, 1.0]);
+        let mesh = Mesh { bodies: vec![foot, rest], ..Mesh::default() };
+        let sections =
+            section(&mesh, &Layering { first_layer_height: 0.2, layer_height: 0.2, foliation: None })
+                .unwrap();
+        let params = RegionParams { first_layer_shrink: 0.15, ..PARAMS };
+        let regions = split(&sections, &Field::uniform(params)).unwrap();
+        let side = 10.0 - 2.0 * drawn_in - 0.4;
+        let wall = area(&regions.passes[0].walls[0]);
+        assert!(close(wall, side * side), "lean {lean}: {wall} for {}", side * side);
+    }
+}
+
 #[test]
 fn the_first_layer_is_wider_and_the_top_has_one_wall() {
     let mesh = Mesh { bodies: vec![cuboid("c", [0.0; 3], [10.0, 10.0, 2.0])], ..Mesh::default() };
@@ -378,6 +397,21 @@ fn in_pink(body: layercraft_mesh::Body) -> layercraft_mesh::Body {
 /// The materials of the passes of layer `index`, in order.
 fn materials_of(regions: &Regions, index: usize) -> Vec<usize> {
     regions.passes.iter().filter(|p| p.index == index).map(|p| p.material).collect()
+}
+
+#[test]
+fn two_colours_side_by_side_meet_on_the_bed() {
+    // Two 5 × 10 mm halves of a slab: each is drawn in on its three free sides, not on the fourth.
+    let half = |x: f64| cuboid("half", [x, 0.0, 0.0], [x + 5.0, 10.0, 1.0]);
+    let mesh = grey_and_pink(vec![half(0.0), in_pink(half(5.0))]);
+    let sections =
+        section(&mesh, &Layering { first_layer_height: 0.2, layer_height: 0.2, foliation: None }).unwrap();
+    let params = RegionParams { first_layer_shrink: 0.15, ..PARAMS };
+    let regions = split(&sections, &Field::uniform(params)).unwrap();
+    for pass in regions.passes.iter().filter(|p| p.index == 0) {
+        assert!(close(area(&pass.walls[0]), (5.0 - 0.15 - 0.4) * (10.0 - 0.3 - 0.4)));
+    }
+    assert_eq!(materials_of(&regions, 0), [0, 1]);
 }
 
 /// The passes that lay columns or their interface.

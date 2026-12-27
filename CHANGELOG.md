@@ -2,6 +2,17 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.28.2
+
+### Fixed
+
+- A wall that leans out from the bed keeps its foot. The first layer is drawn in by 0.15 mm against
+  its squash, and a chamfer on the bed leans out by a layer's height more, so the second layer's
+  outer bead hung by nearly its whole width and came off as a loose string round a PETG ring. The
+  first layer is now drawn in from the outline it makes with the layer above, so what stands on it
+  hangs by the shrink or by the wall's own lean, never by both. Two colours side by side on the bed
+  meet there too, with no gap between them.
+
 ## 0.28.1
 
 ### Fixed
