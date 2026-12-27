@@ -9,9 +9,9 @@
 //! turn each layer, so no two beads cross on a layer, or convection rolls as far apart (`rolls`),
 //! running from wall to wall and resting on those below. Bridges are strands one nozzle wide: side
 //! by side over air, where they hang; over sparse infill, where they rest, spaced to fill their
-//! layer exactly. Each island is printed whole, inner walls, outer wall, then its infill
-//! (`island`), and islands follow each other nearest first; within an island, the beads of each
-//! kind follow the tour that crosses laid beads least often, then travels least, and the lines of
+//! layer exactly. Each island is printed whole (`island`), its walls hole by hole, each from the
+//! inside out (`nest`), then its infill, and islands follow the shortest way round; the beads of
+//! each kind follow the tour that crosses laid beads least often, then travels least, the lines of
 //! a `monotone` face are laid in sweeps instead, each against the one before (`order`). A move
 //! that crosses a bead already laid at its height is marked (`crossing`). The first layer's beads
 //! are all `first_layer_width` wide. Each wall segment carries the share of its bead that hangs
@@ -24,6 +24,7 @@ mod frame;
 mod gap;
 mod island;
 mod near;
+mod nest;
 mod order;
 mod overhang;
 mod role;

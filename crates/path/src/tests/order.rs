@@ -1,0 +1,67 @@
+//! What follows what on a layer: each hole's walls together, the last lines ending toward the
+//! next island, and no stroke the nozzle's own opening would lay.
+
+use super::*;
+use crate::gap::gap_fill;
+use crate::nest::nests;
+use crate::tour::tour;
+use layercraft_geom::disc_area;
+
+/// The square loop `half` from the centre `x`, `y`.
+fn square(role: Role, [x, y]: Point, half: f64) -> Path {
+    let points = vec![[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half]];
+    Path::new(role, 0.4, true, points)
+}
+
+#[test]
+fn a_holes_walls_are_laid_before_the_next_ones() {
+    // A plate with a hole at each end: the nozzle once went round both holes for their inner
+    // walls, then round both again for their outer ones.
+    let (left, right) = ([10.0, 10.0], [50.0, 10.0]);
+    let outer = |at: Point| (0, square(Role::OUTER_WALL, at, 3.0));
+    let inner = |at: Point| (1, square(Role::INNER_WALL, at, 3.35));
+    let nests = nests(vec![outer(left), outer(right), inner(left), inner(right)]);
+    assert_eq!(nests.len(), 2);
+    for (nest, at) in nests.iter().zip([left, right]) {
+        let loops: Vec<&Path> = nest.walls.iter().flatten().collect();
+        assert_eq!(loops, [&inner(at).1, &outer(at).1]);
+        assert_eq!(nest.start(), outer(at).1.points[0]);
+    }
+}
+
+#[test]
+fn a_wall_two_holes_lean_on_comes_before_both() {
+    // Two holes a wall apart share the inner loop round them: neither is laid before it.
+    let outer = |x: f64| (0, square(Role::OUTER_WALL, [x, 10.0], 3.0));
+    let round = Path::new(
+        Role::INNER_WALL,
+        0.4,
+        true,
+        vec![[6.65, 6.65], [20.35, 6.65], [20.35, 13.35], [6.65, 13.35]],
+    );
+    let nests = nests(vec![outer(10.0), outer(17.0), (1, round.clone())]);
+    assert_eq!(nests.len(), 1);
+    assert_eq!(nests[0].walls, [vec![round], vec![outer(10.0).1, outer(17.0).1]]);
+}
+
+#[test]
+fn a_tour_ends_toward_what_comes_next() {
+    let dot = |x: f64| Path::new(Role::SPARSE, 0.4, false, vec![[x, 0.0]]);
+    for (next, last) in [(9.0, 1.0), (-9.0, -1.0)] {
+        let (mut at, mut out) = ([0.0, 0.0], Vec::new());
+        tour(vec![dot(1.0), dot(-1.0)], &mut at, Some([next, 0.0]), &mut out, &laid_of(&[]));
+        assert_eq!((out.len(), at), (2, [last, 0.0]));
+    }
+}
+
+#[test]
+fn a_strip_smaller_than_the_nozzles_opening_takes_no_bead() {
+    // Strips 0.2 mm thick: 0.5 mm of one covers 0.1 mm², less than a 0.4 mm nozzle's 0.126.
+    let beads = |length: f64| {
+        let strip = vec![vec![vec![[0.0, 0.0], [length, 0.0], [length, 0.2], [0.0, 0.2]]]];
+        let axis = |_: Point| [1.0, 0.0];
+        gap_fill(&strip, |_| Role::SOLID, &axis, 0.36, 0.2, 0.012, disc_area(0.4)).unwrap()
+    };
+    assert!(beads(0.5).is_empty(), "{:?}", beads(0.5));
+    assert!(!beads(2.0).is_empty());
+}

@@ -6,7 +6,8 @@
 //! it would be short, all ends. The strips of an area are what an opening by its line spacing
 //! `s` takes away: the parts narrower than two lines. Between its sides the bead holds the
 //! strip's plastic however thin it is; only a strip thinner than the printer's resolution is
-//! left. A bead keeps one width while the strip's thickness changes by less than the
+//! left, and one smaller than the nozzle's opening, which the plastic pushed back after the move to
+//! it would fill alone. A bead keeps one width while the strip's thickness changes by less than the
 //! resolution, and one role while it stays in one area: the moves stay few, and the plastic is
 //! the strip's to within what the printer can tell apart.
 
@@ -21,7 +22,8 @@ pub fn strips(region: &Region, s: f64) -> Result<(Region, Region), GeomError> {
 }
 
 /// The beads filling the strips `thin`, on a layer `h` high, at most two lines `s` apart thick,
-/// each of one width to within `resolution` and of the role `role_at` gives along it; a piece
+/// each of one width to within `resolution` and of the role `role_at` gives along it, a run of them
+/// covering less than `least` left out; a piece
 /// too short for a strip that leaves its line open lies the way `axis_at` settles it.
 pub fn gap_fill(
     thin: &Region,
@@ -30,6 +32,7 @@ pub fn gap_fill(
     s: f64,
     h: f64,
     resolution: f64,
+    least: f64,
 ) -> Result<Vec<Path>, GeomError> {
     let mut out = Vec::new();
     // Sides sampled closer than the narrowest bead of rounded sides, a quarter turn of the
@@ -52,14 +55,14 @@ pub fn gap_fill(
             let t = ((ta + tb) / 2.0).min(2.0 * s);
             if t > resolution {
                 let role = role_at([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]);
-                run.push(Segment { from: a, to: b, width: bead_width(t, h), role });
+                run.push(Segment { from: a, to: b, width: bead_width(t, h), thickness: t, role });
             } else {
-                beads(&std::mem::take(&mut run), resolution, &mut out);
+                beads(&std::mem::take(&mut run), resolution, least, &mut out);
             }
         }
         let whole = line.closed && run.len() + 1 == points.len();
         let before = out.len();
-        beads(&run, resolution, &mut out);
+        beads(&run, resolution, least, &mut out);
         // A loop laid as one bead closes.
         if whole
             && out.len() == before + 1
@@ -82,12 +85,17 @@ struct Segment {
     from: Point,
     to: Point,
     width: f64,
+    thickness: f64,
     role: Role,
 }
 
 /// A run of segments as beads, each of one role and of one width to within `resolution`: the
-/// mean of its segments' by length, which holds their plastic.
-fn beads(run: &[Segment], resolution: f64, out: &mut Vec<Path>) {
+/// mean of its segments' by length, which holds their plastic; none where the run covers less
+/// than `least` of the layer.
+fn beads(run: &[Segment], resolution: f64, least: f64, out: &mut Vec<Path>) {
+    if run.iter().map(|s| distance(s.from, s.to) * s.thickness).sum::<f64>() < least {
+        return;
+    }
     let mut rest = run;
     while let Some(first) = rest.first() {
         let (mut lo, mut hi) = (first.width, first.width);

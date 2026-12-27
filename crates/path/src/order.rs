@@ -1,5 +1,6 @@
-//! A pass's beads in printing order: island by island, nearest first; within an island its walls
-//! from the innermost out, then the beads along its strips, then each infill area's lines, in
+//! A pass's beads in printing order: island by island, in the shortest way round their seams;
+//! within an island its walls, a hole's or an edge's whole before the next (`nest`), then the beads
+//! along its strips, then each infill area's lines, the last ending toward the next island, in
 //! sweeps across the area where its face asks for one look (`Order::Sweep`) and in the cheapest
 //! tour otherwise (`tour`). Each move is marked as it is laid when it crosses a bead laid before
 //! it at its height (`crossing`), and the tours keep their moves off those beads where they can.
@@ -8,7 +9,8 @@ use crate::Path;
 use crate::crossing::{Laid, Segment};
 use crate::families::apart;
 use crate::island::{Island, Order};
-use crate::tour::tour;
+use crate::nest::{Nest, nests};
+use crate::tour::{round, tour};
 use layercraft_geom::{Point, distance2, height_range, polyline_length};
 
 /// Lines closer in direction than this, in degrees, are swept together: parallel lines differ by
@@ -21,11 +23,11 @@ const SAME_SWEEP: f64 = 1e-3;
 /// starts at the first line left. Each line starts where the last one ended.
 fn sweep(mut lines: Vec<Path>, reach: f64, at: &mut Point, out: &mut Vec<Path>, laid: &Laid) {
     let Some((a, b)) = lines.first().and_then(|l| Some((*l.points.first()?, *l.points.last()?))) else {
-        return tour(lines, at, out, laid);
+        return tour(lines, at, None, out, laid);
     };
     let length = (b[0] - a[0]).hypot(b[1] - a[1]);
     if length <= 0.0 {
-        return tour(lines, at, out, laid);
+        return tour(lines, at, None, out, laid);
     }
     let along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
     let mut across = [-along[1], along[0]];
@@ -104,7 +106,7 @@ fn by_direction(lines: Vec<Path>, at: Point) -> Vec<Vec<Path>> {
 /// The pass's beads in printing order, each marked when the move to it crosses a bead laid before
 /// it: one of these, or one of `earlier`, laid at this height by the passes before. Each tour
 /// keeps its moves off the beads laid before it where it can.
-pub fn sequence(mut islands: Vec<Island>, at: &mut Point, earlier: &[Segment]) -> Vec<Path> {
+pub fn sequence(islands: Vec<Island>, at: &mut Point, earlier: &[Segment]) -> Vec<Path> {
     let beads = || islands.iter().flat_map(Island::beads);
     let ends = earlier.iter().flat_map(|(a, b)| [a[1], b[1]]);
     let (low, high) = height_range(ends.chain(beads().flat_map(|p| p.points.iter().map(|q| q[1]))));
@@ -113,38 +115,38 @@ pub fn sequence(mut islands: Vec<Island>, at: &mut Point, earlier: &[Segment]) -
     for &(a, b) in earlier {
         laid.add(a, b);
     }
+    // Going from nest to nest or island to island the nozzle lifts: only the way counts.
+    let open = Laid::new(low, high, 0);
     let mut out = Vec::new();
-    while !islands.is_empty() {
-        let near = islands
-            .iter()
-            .enumerate()
-            .map(|(i, island)| (i, distance2(*at, island.first_start())))
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| i)
-            .unwrap_or(0);
-        let Island { mut walls, gaps, fills, .. } = islands.swap_remove(near);
-        walls.sort_by_key(|(k, _)| std::cmp::Reverse(*k));
-        let mut depth = Vec::new();
-        let mut last = None;
-        for (k, path) in walls {
-            if last != Some(k) && !depth.is_empty() {
-                lay(std::mem::take(&mut depth), Order::Tour, at, &mut laid, &mut out);
+    let mut islands = round(islands, Island::first_start, *at, &open).into_iter().peekable();
+    while let Some(island) = islands.next() {
+        let Island { walls, gaps, fills, .. } = island;
+        for nest in round(nests(walls), Nest::start, *at, &open) {
+            for wall in nest.walls {
+                lay(wall, Order::Tour, at, None, &mut laid, &mut out);
             }
-            last = Some(k);
-            depth.push(path);
         }
-        lay(depth, Order::Tour, at, &mut laid, &mut out);
-        lay(gaps, Order::Tour, at, &mut laid, &mut out);
-        for fill in fills {
-            lay(fill.lines, fill.order, at, &mut laid, &mut out);
+        lay(gaps, Order::Tour, at, None, &mut laid, &mut out);
+        let mut fills = fills.into_iter().filter(|fill| !fill.lines.is_empty()).peekable();
+        while let Some(fill) = fills.next() {
+            // The island's last lines end toward the next one.
+            let next = islands.peek().filter(|_| fills.peek().is_none()).map(Island::first_start);
+            lay(fill.lines, fill.order, at, next, &mut laid, &mut out);
         }
     }
     out
 }
 
 /// Puts `paths` in `order` from the nozzle `at`, their moves kept off the beads `laid` where they
-/// can be, then lays them after `out`.
-fn lay(paths: Vec<Path>, order: Order, at: &mut Point, laid: &mut Laid, out: &mut Vec<Path>) {
+/// can be, and ending toward `next` where it is known, then lays them after `out`.
+fn lay(
+    paths: Vec<Path>,
+    order: Order,
+    at: &mut Point,
+    next: Option<Point>,
+    laid: &mut Laid,
+    out: &mut Vec<Path>,
+) {
     let mut ordered = Vec::new();
     match order {
         Order::Sweep { reach } => {
@@ -152,7 +154,7 @@ fn lay(paths: Vec<Path>, order: Order, at: &mut Point, laid: &mut Laid, out: &mu
                 sweep(lines, reach, at, &mut ordered, laid);
             }
         }
-        Order::Tour => tour(paths, at, &mut ordered, laid),
+        Order::Tour => tour(paths, at, next, &mut ordered, laid),
     }
     for mut path in ordered {
         laid.lay(&mut path);

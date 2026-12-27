@@ -385,7 +385,8 @@ pub fn islands(
         }
     };
     let axis_at = |q: Point| bodies.frame_at(index, q).axis();
-    for gap in gap_fill(&union(&thin, &residue)?, role_at, &axis_at, s, h, p.resolution)? {
+    let least = disc_area(p.bridge_width);
+    for gap in gap_fill(&union(&thin, &residue)?, role_at, &axis_at, s, h, p.resolution, least)? {
         let Some(&start) = gap.points.first() else { continue };
         if let Some(island) = island_of(&islands, start).and_then(|i| islands.get_mut(i)) {
             island.gaps.push(gap);

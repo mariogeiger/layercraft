@@ -3,8 +3,8 @@
 //! either end and a loop from its start.
 //!
 //! A move costs first whether it crosses a laid bead (`Laid`), and so lifts, then its length.
-//! The tour is a cycle through the paths and the nozzle, whose second end is free:
-//! the move from the last path to it costs nothing. Nearest first lays the cycle out; two
+//! The tour is a cycle through the paths and the nozzle, whose second end lies where the nozzle
+//! goes after them, or, where that is not known, is free: the move to it then costs nothing. Nearest first lays the cycle out; two
 //! changes then shorten it until neither can: reversing a run of it (2-opt), and moving a run of
 //! up to `MAX_RUN` paths elsewhere, either way round (Or-opt). Pair each move a change adds with
 //! a move it drops at an end they share: the savings of the pairs, summed round the change from
@@ -96,7 +96,7 @@ enum Change {
 /// other: node `v`'s ends are numbered `2v` and `2v + 1`.
 struct Cycle<'a> {
     /// Each node's two ends, one point for a loop or a path whose ends meet; the nozzle's first
-    /// end is free.
+    /// end is where it goes next, if known.
     ends: Vec<[Option<Point>; 2]>,
     /// The node at each position.
     order: Vec<usize>,
@@ -502,15 +502,18 @@ fn nearest_first(ends: &[[Option<Point>; 2]], nozzle: usize, mut at: Point) -> V
     order
 }
 
-/// Orders `paths` for the least travel from `at` through them all, a move clear of the beads
-/// `laid` costing less than any that crosses one, and leaves `at` where the last one ends.
-pub(crate) fn tour(paths: Vec<Path>, at: &mut Point, out: &mut Vec<Path>, laid: &Laid) {
-    let (paths, pointless): (Vec<Path>, Vec<Path>) = paths.into_iter().partition(|p| ends(p).is_some());
-    let mut ends: Vec<[Option<Point>; 2]> =
-        paths.iter().map(|p| ends(p).map_or([None, None], |[a, b]| [Some(a), Some(b)])).collect();
+/// The order that visits every node of `ends` from `at` for the least travel, a move clear of the
+/// beads `laid` costing less than any that crosses one, and on to `next` where it is known: each
+/// node with whether it is run from its second end.
+fn route(
+    mut ends: Vec<[Option<Point>; 2]>,
+    at: Point,
+    next: Option<Point>,
+    laid: &Laid,
+) -> Vec<(usize, bool)> {
     let nozzle = ends.len();
-    ends.push([None, Some(*at)]);
-    let order = nearest_first(&ends, nozzle, *at);
+    ends.push([next, Some(at)]);
+    let order = nearest_first(&ends, nozzle, at);
     let count = ends.len();
     let mut cycle = Cycle {
         ends,
@@ -530,18 +533,39 @@ pub(crate) fn tour(paths: Vec<Path>, at: &mut Point, out: &mut Vec<Path>, laid: 
     cycle.shorten(2 * nozzle);
     // Round the cycle from the nozzle, the way it leaves the nozzle.
     let (from, back) = (cycle.pos(nozzle), cycle.turned(nozzle));
+    (1..count)
+        .map(|k| {
+            let v = cycle.node(if back { from + count - k } else { from + k });
+            (v, cycle.turned(v) != back)
+        })
+        .collect()
+}
+
+/// `items` in the order that visits the point each is `found_at` for the least travel from `at`,
+/// a move clear of the beads `laid` costing less than any that crosses one.
+pub(crate) fn round<T>(items: Vec<T>, found_at: impl Fn(&T) -> Point, at: Point, laid: &Laid) -> Vec<T> {
+    let ends = items.iter().map(|item| [Some(found_at(item)); 2]).collect();
+    let mut slots: Vec<Option<T>> = items.into_iter().map(Some).collect();
+    route(ends, at, None, laid)
+        .into_iter()
+        .filter_map(|(v, _)| slots.get_mut(v).and_then(Option::take))
+        .collect()
+}
+
+/// Orders `paths` for the least travel from `at` through them all, a move clear of the beads
+/// `laid` costing less than any that crosses one, and on to `next` where it is known; leaves `at`
+/// where the last one ends.
+pub(crate) fn tour(paths: Vec<Path>, at: &mut Point, next: Option<Point>, out: &mut Vec<Path>, laid: &Laid) {
+    let (paths, pointless): (Vec<Path>, Vec<Path>) = paths.into_iter().partition(|p| ends(p).is_some());
+    let ends = paths.iter().map(|p| ends(p).map_or([None; 2], |e| e.map(Some))).collect();
     let mut slots: Vec<Option<Path>> = paths.into_iter().map(Some).collect();
-    for k in 1..count {
-        let v = cycle.node(if back { from + count - k } else { from + k });
-        if let Some(mut path) = slots.get_mut(v).and_then(Option::take) {
-            if cycle.turned(v) != back {
-                path.reverse();
-            }
-            if let Some(end) = path.end() {
-                *at = end;
-            }
-            out.push(path);
+    for (v, turned) in route(ends, *at, next, laid) {
+        let Some(mut path) = slots.get_mut(v).and_then(Option::take) else { continue };
+        if turned {
+            path.reverse();
         }
+        *at = path.end().unwrap_or(*at);
+        out.push(path);
     }
     out.extend(pointless);
 }

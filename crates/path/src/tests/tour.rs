@@ -26,7 +26,7 @@ fn a_tour_moves_a_path_rather_than_zigzag() {
     // Nearest first goes 1, −2, 4, −8: 22 mm; the least, one way or another, is 16.
     let laid = rings(&[]);
     let (mut at, mut out) = ([0.0, 0.0], Vec::new());
-    tour([1.0, -2.0, 4.0, -8.0].map(dot).to_vec(), &mut at, &mut out, &laid);
+    tour([1.0, -2.0, 4.0, -8.0].map(dot).to_vec(), &mut at, None, &mut out, &laid);
     let travel = out
         .iter()
         .fold((0.0, 0.0), |(sum, x): (f64, f64), p| (sum + (p.points[0][0] - x).abs(), p.points[0][0]));
@@ -41,7 +41,7 @@ fn a_tour_goes_farther_to_stay_off_a_laid_bead() {
     let dots: Vec<Path> =
         [[1.0, 0.0], [1.0, 1.0], [2.0, 0.5]].map(|p| Path::new(Role::SOLID, 0.4, false, vec![p])).to_vec();
     let (mut at, mut out) = ([0.0, 0.0], Vec::new());
-    tour(dots, &mut at, &mut out, &laid);
+    tour(dots, &mut at, None, &mut out, &laid);
     let laid: Vec<Point> = out.iter().map(|p| p.points[0]).collect();
     assert_eq!(laid, [[1.0, 0.0], [2.0, 0.5], [1.0, 1.0]]);
 }
@@ -52,7 +52,7 @@ fn a_tour_lays_open_paths_either_way_and_loops_from_their_start() {
     let stroke = |y: f64| Path::new(Role::SOLID, 0.4, false, vec![[0.0, y], [10.0, y]]);
     let laid = rings(&[]);
     let (mut at, mut out) = ([0.0, 0.0], Vec::new());
-    tour(vec![stroke(1.0), stroke(0.0)], &mut at, &mut out, &laid);
+    tour(vec![stroke(1.0), stroke(0.0)], &mut at, None, &mut out, &laid);
     assert_eq!(out[0].points, [[0.0, 0.0], [10.0, 0.0]]);
     assert_eq!(out[1].points, [[10.0, 1.0], [0.0, 1.0]]);
     assert_eq!(at, [0.0, 1.0]);
@@ -164,7 +164,7 @@ fn no_reversal_or_move_of_a_run_shortens_a_tour() {
         let paths = scattered(12 + round % 30, &mut state);
         let from = [20.0 * uniform(&mut state), 20.0 * uniform(&mut state)];
         let (mut at, mut out) = (from, Vec::new());
-        tour(paths.clone(), &mut at, &mut out, cover);
+        tour(paths.clone(), &mut at, None, &mut out, cover);
         assert_eq!(out.len(), paths.len());
         for path in &paths {
             let mut back = path.clone();
@@ -191,7 +191,7 @@ fn a_tour_crosses_a_laid_bead_as_seldom_as_it_can() {
     let wall = laid_of(&[([-1.0, 5.0], [13.0, 5.0])]);
     let mut out = Vec::new();
     let mut at = [0.0, 0.0];
-    tour(lines, &mut at, &mut out, &wall);
+    tour(lines, &mut at, None, &mut out, &wall);
     let crossings = out.windows(2).filter(|w| wall.crosses(w[0].end().unwrap(), w[1].points[0])).count();
     assert_eq!(crossings, 1);
 }

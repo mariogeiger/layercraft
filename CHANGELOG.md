@@ -2,6 +2,24 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.27.0
+
+### Changed
+
+- The nozzle goes round a layer once. An island's walls are laid hole by hole, each hole's inner
+  wall then its outer one, where the nozzle went round every hole for the inner walls, then round
+  them all again for the outer ones; a loop still comes after the loops it leans on. The islands
+  follow the shortest way round, not the nearest one each time, and the last lines of one end
+  toward the next.
+
+### Fixed
+
+- No more crumbs: what lines and insets leave between them takes a bead only where it covers more
+  than the nozzle's opening. Smaller, it cost a travel, a lift and a retraction for less plastic
+  than the nozzle holds back. The owner's remark, on a robot's chassis: with the changes above it
+  takes 265.1 min instead of 273.5, for 0.02 % less plastic, its nozzle lifting 17,497 times
+  instead of 20,340, with 2,213 strokes of solid infill under 3 mm instead of 5,387.
+
 ## 0.26.0
 
 ### Changed
