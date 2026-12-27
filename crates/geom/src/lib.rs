@@ -21,6 +21,7 @@ mod hull;
 mod lists;
 mod locate;
 mod moments;
+mod moved;
 mod ops;
 mod orient;
 mod relief;

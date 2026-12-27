@@ -917,3 +917,80 @@ fn an_opening_leaves_a_neck_out_and_keeps_right_corners() {
         assert!((within(x, y, 0.05) - 1.0).abs() < 1e-3, "at {x}, {y}");
     }
 }
+
+/// A contour round `at`, `n` points at the radii `r` gives for their angles.
+fn round_contour(at: Point, n: usize, r: impl Fn(f64) -> f64) -> Vec<Point> {
+    (0..n)
+        .map(|k| k as f64 * std::f64::consts::TAU / n as f64)
+        .map(|a| [at[0] + r(a) * a.cos(), at[1] + r(a) * a.sin()])
+        .collect()
+}
+
+#[test]
+fn an_offset_is_the_points_the_whole_moved_curve_winds_round() {
+    // The engine's own outline moves every edge and goes back through every corner where they
+    // cross, as the definition has it: curves of any facets, lobes deep and shallow, with a hole,
+    // grown and shrunk past their facets, their lobes and their radius, come out the same.
+    use i_overlay::i_float::int::angle::Angle;
+    use i_overlay::mesh::int::outline::offset::IntOutlineOffset;
+    use i_overlay::mesh::int::style::{IntLineJoin, IntOutlineStyle};
+    for case in 0..60_u32 {
+        let c = f64::from(case);
+        let (n, lobes, depth) = (7 + 13 * (case as usize % 11), f64::from(2 + case % 7), 0.12 * (c % 8.0));
+        let outer = round_contour([3.0, -2.0], n, |a| 6.0 * (1.0 + depth * (lobes * a + c).sin()).max(0.1));
+        let hole = round_contour([3.0 + 0.02 * c, -2.0], 5 + case as usize, |a| 0.5 + 0.2 * (3.0 * a).cos());
+        let region =
+            difference(&union_contours(&[outer]).unwrap(), &union_contours(&[hole]).unwrap()).unwrap();
+        for d in [-7.0, -2.5, -1.1, -0.4, -0.05, 0.05, 0.4, 1.1, 2.5] {
+            let style = IntOutlineStyle::new((d * ops::STEPS) as i64)
+                .line_join(IntLineJoin::Miter(Angle::from_radians(0.1).unwrap()))
+                .miter_min_turn(Angle::from_bits(0));
+            let whole = ops::from_lattice_shapes(&ops::region_to_lattice(&region).outline(&style).unwrap());
+            let ours = offset(&region, d).unwrap();
+            let apart = area(&difference(&whole, &ours).unwrap()) + area(&difference(&ours, &whole).unwrap());
+            assert!(apart < 1e-4, "case {case}, offset {d}: {apart} mm² of {}", area(&whole));
+        }
+    }
+}
+
+/// How many times the edges of `a` cross those of `b`, corners left out.
+fn crossings(a: &[(Point, Point)], b: &[(Point, Point)]) -> usize {
+    use std::cmp::Ordering::{Greater, Less};
+    let sides = |(a, b), c, d| {
+        matches!((orientation(a, b, c), orientation(a, b, d)), (Less, Greater) | (Greater, Less))
+    };
+    let across = |e: (Point, Point), f: (Point, Point)| sides(e, f.0, f.1) && sides(f, e.0, e.1);
+    a.iter().map(|&e| b.iter().filter(|&&f| across(e, f)).count()).sum()
+}
+
+#[test]
+fn an_offset_takes_work_in_line_with_its_facets() {
+    // The work of an offset is the crossings of the outlines it is cut from: the moved curve's with
+    // itself, and those of the strips its spent facets sweep, as they unite. A disc and a lobed
+    // outline, a hole grown, a slot past its ends' radius: a few for each facet, where every
+    // facet's strip in one curve crossed as many times as the square of the facets.
+    for n in [64, 256, 1024] {
+        let disc = |r: f64| round_contour([1.0, 2.0], n, move |_| r);
+        let slot = disc(2.0).iter().map(|&[x, y]| if x > 1.0 { [x + 9.0, y] } else { [x, y] }).collect();
+        let lobes = round_contour([0.0, 0.0], n, |a| 20.0 * (1.0 + 0.5 * (6.0 * a).sin()));
+        let hole = disc(2.25).into_iter().rev().collect();
+        for (name, contour, d) in
+            [("disc", disc(39.0), -5.0), ("lobes", lobes, -5.0), ("slot", slot, -2.5), ("hole", hole, -5.0)]
+        {
+            let contour: Vec<ops::Lattice> = contour.iter().map(ops::to_lattice).collect();
+            let moved = moved::moved_contour(&contour, d * ops::STEPS, moved::Join::Mitre { sharpest: 0.1 });
+            let outline = |r: &Region| r.iter().flatten().flat_map(|c| edges(c)).collect::<Vec<_>>();
+            let curve = outline(&ops::from_lattice_shapes(&[vec![moved.curve]]));
+            let mut crossed = crossings(&curve, &curve) / 2;
+            let strips = moved.strips.into_iter().map(|s| ops::from_lattice_shapes(&[vec![s]])).collect();
+            ops::by_halves(strips, |a, b| {
+                crossed += crossings(&outline(a), &outline(b));
+                union(a, b).unwrap()
+            });
+            assert!(crossed <= 16 * n, "{name} of {n} facets: {crossed} crossings");
+        }
+    }
+    // Shrunk deeper than it holds a disc, a post is gone, and a hole that much grown over is closed.
+    let post: Region = vec![vec![round_contour([1.0, 2.0], 1024, |_| 1.0)]];
+    assert!(offset(&post, -5.0).unwrap().is_empty());
+}

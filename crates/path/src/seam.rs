@@ -4,7 +4,7 @@
 //! solid's frame. A loop of a mirrored part runs the other way. Nothing here names a plate
 //! direction, so a part turned, moved or mirrored has its seams turned, moved or mirrored.
 
-use layercraft_geom::{Frame, Point, distance, edges, segment_distance};
+use layercraft_geom::{Frame, GRID_MM, Point, distance, edges, segment_distance};
 use std::collections::HashMap;
 
 /// The seams of each solid's islands on the last pass, which the next pass's seams follow. A
@@ -80,9 +80,11 @@ fn depth(loop_: &[Point], k: usize, width: f64) -> f64 {
     ((b[0] - a[0]) * (v[1] - a[1]) - (b[1] - a[1]) * (v[0] - a[0])) / chord
 }
 
-/// The rounding of the depths' sums, in mm: depths closer than this are equal. A small round hole
-/// has all its vertices equally deep, and which of them rounding put higher must not decide.
-const ROUNDING_MM: f64 = 1e-9;
+/// The rounding of the depths, in mm: depths closer than this are equal. A small round hole has all
+/// its vertices equally deep, and which of them rounding put higher must not decide. A vertex lies
+/// within two roundings to the lattice of its place, its contour's and its move's, `√2` steps; so
+/// does the chord its depth is taken from, and two depths are compared: `4√2` steps, under ten.
+const ROUNDING_MM: f64 = 10.0 * GRID_MM;
 
 /// The concave corners of a loop with material on its left, as vertex indices.
 ///

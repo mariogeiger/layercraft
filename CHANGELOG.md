@@ -2,6 +2,22 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.28.1
+
+### Fixed
+
+- A finely faceted mesh no longer compiles in a time that grows with the square of its fineness. The
+  inside of a layer moved further in than a curve's radius sent every facet's edge across every other
+  one's; what those facets sweep is now united by halves. A disc 78 mm wide with two screw holes, 5 mm
+  high, of 32,768 triangles takes a quarter of the work, and twice the facets 1.4 times as much
+  instead of 2.2.
+- An inset or a growth follows a gentle curve's corners, under 5°, to their point as it does the
+  others', where it cut them off and doubled their number: up to 5 µm at the reach that tells wide
+  skins from narrow ones, under 1 µm at the walls. Where a band is just as wide as such a limit, the
+  sparse and the solid infill can meet a few hundredths of a millimetre elsewhere.
+- The seam round a small round hole keeps to its place on the part however the part is turned: corners
+  equally deep but for the rounding to a nanometre are equal.
+
 ## 0.28.0
 
 ### Added

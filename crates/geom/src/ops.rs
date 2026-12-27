@@ -11,21 +11,19 @@
 //! them a few steps thick. The exact results have none: no result keeps a contour thinner than
 //! `RESOLUTION_MM`, a thousand steps.
 
+use crate::moved::{Join, moved_contour};
 use crate::{GeomError, Point, Polyline, Region, check_points, check_value, signed_area};
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay::IntOverlayOptions;
 use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::core::single::SingleIntOverlay;
-use i_overlay::i_float::int::angle::Angle;
 use i_overlay::i_float::int::point::IntPoint;
-use i_overlay::mesh::int::outline::offset::IntOutlineOffset;
-use i_overlay::mesh::int::style::{IntLineJoin, IntOutlineStyle};
 use i_overlay::string::clip::{ClipRule, IntClip};
 use i_overlay::string::overlay::StringOverlay;
 use i_overlay::string::rule::StringRule;
 use i_triangle::int::triangulatable::IntTriangulatable;
 use std::collections::{BTreeMap, BTreeSet};
-use std::f64::consts::{PI, SQRT_2, TAU};
+use std::f64::consts::TAU;
 
 /// The lattice every result lies on, in mm: a nanometre, a thousandth of a printer's finest
 /// step, and the distance under which CAD programs such as SolidCraft weld points.
@@ -51,9 +49,6 @@ const OPENED_MIN_ANGLE: f64 = 1.5;
 /// stage is under a bead's half-width, so that a band of a few beads dies within a stage or two;
 /// on a Benchy, 0.25 mm spends 9 s in here where 1 mm spent 50 s.
 const DISC_STAGE_MM: f64 = 0.25;
-
-/// The most chords one arc of a disc offset is cut into.
-const MAX_CHORDS: f64 = 65_536.0;
 
 /// A point of the lattice, in steps.
 pub(crate) type Lattice = IntPoint<i64>;
@@ -145,11 +140,8 @@ fn mitred(region: &Region, distance: f64, sharpest: f64) -> Result<Region, GeomE
     if steps == 0 {
         return Ok(region.clone());
     }
-    let angle = Angle::from_radians(sharpest).ok_or(GeomError::Engine("miter angle".into()))?;
-    let style = IntOutlineStyle::new(steps).line_join(IntLineJoin::Miter(angle));
-    let shapes =
-        region_to_lattice(region).outline(&style).map_err(|e| GeomError::Engine(format!("{e:?}")))?;
-    Ok(region_from_lattice(shapes))
+    let shapes = moved_region(&region_to_lattice(region), steps as f64, Join::Mitre { sharpest });
+    Ok(from_lattice_shapes(&shapes))
 }
 
 /// The region grown by `distance` (shrunk when negative) with round corners: its Minkowski sum
@@ -158,11 +150,6 @@ fn mitred(region: &Region, distance: f64, sharpest: f64) -> Result<Region, GeomE
 /// direction, would turn a step-long edge into a spike. Each arc is cut into equal chords within
 /// `RESOLUTION_MM` of it, the same however the region is turned or mirrored, which turns the
 /// arc round.
-///
-/// Each contour's edges move `distance` along their normal out of the region and are joined
-/// round each corner where they part, through it where they cross; the points that curve winds
-/// round once, the way the contour does, are the contour's offset, and the region's is the
-/// outer contours' less its holes'.
 pub fn disc_offset(region: &Region, distance: f64) -> Result<Region, GeomError> {
     check_region(region)?;
     check_value(distance)?;
@@ -220,7 +207,7 @@ fn disc_stages(mut shapes: Vec<Vec<Vec<Lattice>>>, total: i64, chord: f64) -> Ve
     let mut done = 0;
     for k in 1..=stages {
         let upto = ((total as i128 * k as i128) as f64 / stages as f64).round() as i64;
-        shapes = disc_offset_stage(&shapes, (upto - done) as f64, chord);
+        shapes = moved_region(&shapes, (upto - done) as f64, Join::Round { chord });
         done = upto;
         if shapes.is_empty() {
             break;
@@ -229,8 +216,9 @@ fn disc_stages(mut shapes: Vec<Vec<Vec<Lattice>>>, total: i64, chord: f64) -> Ve
     shapes
 }
 
-/// One stage of a disc offset, `steps` of the lattice long, its arcs cut into chords of `chord`.
-fn disc_offset_stage(region: &[Vec<Vec<Lattice>>], steps: f64, chord: f64) -> Vec<Vec<Vec<Lattice>>> {
+/// A region with its boundary moved `steps` of the lattice out along its edges' normals, parted
+/// edges joined by `join`: the outer contours' offsets less the holes' (`moved_contour`).
+fn moved_region(region: &[Vec<Vec<Lattice>>], steps: f64, join: Join) -> Vec<Vec<Vec<Lattice>>> {
     let empty: Vec<Vec<Lattice>> = Vec::new();
     let mut parts: Vec<Vec<Lattice>> = Vec::new();
     for contour in region.iter().flatten() {
@@ -244,13 +232,49 @@ fn disc_offset_stage(region: &[Vec<Vec<Lattice>>], steps: f64, chord: f64) -> Ve
             continue;
         }
         let outer = twice_area > 0;
-        let rule = if outer { FillRule::Positive } else { FillRule::Negative };
-        let moved = vec![moved_contour(&contour, steps, chord)];
-        for shape in moved.overlay(&empty, OverlayRule::Subject, rule) {
-            parts.extend(shape.into_iter().map(|c| if outer { c } else { c.into_iter().rev().collect() }));
+        let grows = outer == (steps > 0.0);
+        // Whatever is left has a disc of radius `steps` round it in the contour.
+        if !grows && (twice_area.unsigned_abs() as f64) < TAU * steps * steps {
+            continue;
         }
+        let rule = if outer { FillRule::Positive } else { FillRule::Negative };
+        let moved = moved_contour(&contour, steps, join);
+        let mut shapes = vec![moved.curve].overlay(&empty, OverlayRule::Subject, rule);
+        if !moved.strips.is_empty() {
+            let rule = if grows { OverlayRule::Union } else { OverlayRule::Difference };
+            shapes = shapes.overlay(&united(&moved.strips), rule, FillRule::NonZero);
+        }
+        parts.extend(shapes.into_iter().flatten().map(|mut c| {
+            if !outer {
+                c.reverse();
+            }
+            c
+        }));
     }
     without_slivers(parts.overlay(&empty, OverlayRule::Subject, FillRule::Positive))
+}
+
+/// The union of contours each overlapping the next.
+fn united(contours: &[Vec<Lattice>]) -> Vec<Vec<Vec<Lattice>>> {
+    let parts = contours.iter().map(|c| vec![vec![c.clone()]]).collect();
+    by_halves(parts, |a, b| a.overlay(b, OverlayRule::Union, FillRule::NonZero)).unwrap_or_default()
+}
+
+/// All of `parts` merged, neighbours first, then the neighbours those make: a union so built meets
+/// each outline a few times, where all the parts at once would cross each other.
+pub(crate) fn by_halves<T>(mut parts: Vec<T>, mut merge: impl FnMut(&T, &T) -> T) -> Option<T> {
+    while parts.len() > 1 {
+        let mut merged = Vec::with_capacity(parts.len().div_ceil(2));
+        let mut left = parts.into_iter();
+        while let Some(a) = left.next() {
+            merged.push(match left.next() {
+                Some(b) => merge(&a, &b),
+                None => a,
+            });
+        }
+        parts = merged;
+    }
+    parts.pop()
 }
 
 /// Twice a lattice contour's signed area, positive counterclockwise.
@@ -260,110 +284,6 @@ fn doubled_area(contour: &[Lattice]) -> i128 {
         .filter_map(|i| Some((contour.get(i)?, contour.get((i + 1) % n)?)))
         .map(|(a, b)| a.x as i128 * b.y as i128 - b.x as i128 * a.y as i128)
         .sum()
-}
-
-/// One corner of a contour moved `d` steps along its edges' right-hand normals.
-struct MovedCorner {
-    at: Lattice,
-    /// The moves of the edges coming in and going out, one step of the lattice rounded once for
-    /// each edge, so that it stays parallel to itself.
-    moves: [Lattice; 2],
-    /// The lengths of those edges.
-    lengths: [f64; 2],
-    /// Whether the moved edges part here, or else cross.
-    parting: bool,
-    /// How much of each edge crossing cuts off, zero where they part.
-    trim: f64,
-    /// The turn's sine, times the edges' lengths.
-    turn: f64,
-    /// The turn's cosine, times the edges' lengths.
-    along: f64,
-}
-
-impl MovedCorner {
-    fn new([a, b, c]: [Lattice; 3], d: f64) -> Self {
-        let shift = |[dx, dy]: [f64; 2], l: f64| {
-            IntPoint::new((d * dy / l).round() as i64, (-d * dx / l).round() as i64)
-        };
-        let (u, v) = ([(b.x - a.x) as f64, (b.y - a.y) as f64], [(c.x - b.x) as f64, (c.y - b.y) as f64]);
-        let lengths = [u[0].hypot(u[1]), v[0].hypot(v[1])];
-        let (turn, along) = (u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]);
-        let parting = if turn != 0.0 { (turn > 0.0) == (d > 0.0) } else { along < 0.0 };
-        // The half-angle's tangent, sin / (1 + cos), times the distance.
-        let half_tangent = turn.abs() / (lengths[0] * lengths[1] + along);
-        let trim = if parting { 0.0 } else { d.abs() * half_tangent };
-        MovedCorner {
-            at: b,
-            moves: [shift(u, lengths[0]), shift(v, lengths[1])],
-            lengths,
-            parting,
-            trim,
-            turn,
-            along,
-        }
-    }
-
-    /// Where the lines of the two moved edges meet: `d / cos(turn / 2)` along the bisector.
-    fn meet(&self) -> Lattice {
-        let [m, k] = self.moves;
-        let squared = |t: Lattice| t.x as f64 * t.x as f64 + t.y as f64 * t.y as f64;
-        let mean = (squared(m) + squared(k)) / 2.0;
-        let reach = mean / (mean + m.x as f64 * k.x as f64 + m.y as f64 * k.y as f64);
-        let along = |a: i64, b: i64| ((a + b) as f64 * reach).round() as i64;
-        IntPoint::new(self.at.x + along(m.x, k.x), self.at.y + along(m.y, k.y))
-    }
-}
-
-/// A lattice contour's edges moved `d` steps along their right-hand normals, out of the region it
-/// bounds: the raw offset curve, whose positive winding number marks the offset (Chen & McMains).
-///
-/// Where the moved edges part, an arc of radius `|d|` about the corner joins them, cut into equal
-/// chords spanning at most `chord` radians. A turn within one chord keeps a single vertex, where
-/// the edges' lines meet, as far outside the arc as a chord is inside it: the stages of an offset
-/// carry a curve's vertices and lines along, instead of doubling the vertices. Where they cross
-/// they meet at that same point, exactly, when each edge has the room for it: a point this cuts
-/// away, swept by both edges, has lost two to the one it gets back and still does not wind
-/// positively. Without the room, the curve goes back through the corner, and the winding number
-/// does the cutting.
-fn moved_contour(contour: &[Lattice], d: f64, chord: f64) -> Vec<Lattice> {
-    let n = contour.len();
-    let at = |i: usize| contour.get(i % n).copied().unwrap_or(IntPoint::new(0, 0));
-    let corners: Vec<MovedCorner> =
-        (0..n).map(|i| MovedCorner::new([at(i), at(i + 1), at(i + 2)], d)).collect();
-    let trim = |i: usize| corners.get(i % n).map_or(0.0, |c| c.trim);
-    let plus = |p: Lattice, t: Lattice| IntPoint::new(p.x + t.x, p.y + t.y);
-    let mut out = Vec::with_capacity(n);
-    for (i, c) in corners.iter().enumerate() {
-        let (b, [m, k]) = (c.at, c.moves);
-        if !c.parting {
-            if trim(i + n - 1) + c.trim < c.lengths[0] && c.trim + trim(i + 1) < c.lengths[1] {
-                out.push(c.meet());
-            } else {
-                out.extend([plus(b, m), b, plus(b, k)]);
-            }
-            continue;
-        }
-        // Round the corner, the way the normal turns: anticlockwise growing, clockwise shrinking.
-        let (from, to) = ((m.y as f64).atan2(m.x as f64), (k.y as f64).atan2(k.x as f64));
-        let sweep = if d > 0.0 { (to - from).rem_euclid(TAU) } else { -(from - to).rem_euclid(TAU) };
-        let sweep = if c.turn == 0.0 { PI.copysign(sweep) } else { sweep };
-        if sweep.abs() <= chord && c.along > 0.0 {
-            out.push(c.meet());
-            continue;
-        }
-        // The chords' ends round to the lattice, each by half a diagonal at most, so that a turn
-        // cut under `chord` by what that can tip over stays under it in the next stages.
-        let r = d.abs();
-        let span = (chord - 2.0 * SQRT_2 / (r * chord)).max(chord / 2.0);
-        let pieces = (sweep.abs() / span).ceil().clamp(1.0, MAX_CHORDS) as usize;
-        out.push(plus(b, m));
-        out.extend((1..pieces).map(|j| {
-            let angle = from + sweep * j as f64 / pieces as f64;
-            IntPoint::new(b.x + (r * angle.cos()).round() as i64, b.y + (r * angle.sin()).round() as i64)
-        }));
-        out.push(plus(b, k));
-    }
-    out
 }
 
 /// What of the region a disc of radius `r` within it reaches: shrunk by `r` and grown back,
