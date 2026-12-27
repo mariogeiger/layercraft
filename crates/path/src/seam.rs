@@ -4,6 +4,7 @@
 //! solid's frame. A loop of a mirrored part runs the other way. Nothing here names a plate
 //! direction, so a part turned, moved or mirrored has its seams turned, moved or mirrored.
 
+use crate::Path;
 use layercraft_geom::{Frame, GRID_MM, Point, distance, edges, segment_distance};
 use std::collections::HashMap;
 
@@ -134,20 +135,21 @@ pub(crate) fn farthest_along(outline: &[Point], frame: &Frame, tolerance: f64) -
         .unwrap_or([0.0, 0.0])
 }
 
-/// A loop with material on its left, started at its seam near `reference` and run the way a
-/// part of that handedness runs.
-pub(crate) fn seamed(
-    mut loop_: Vec<Point>,
-    reference: Point,
-    width: f64,
-    resolution: f64,
-    right_handed: bool,
-) -> Vec<Point> {
-    let start = seam_index(&loop_, reference, width, resolution);
-    let start = start.min(loop_.len());
-    loop_.rotate_left(start);
-    if !right_handed {
-        loop_.get_mut(1..).into_iter().for_each(|rest| rest.reverse());
+impl Path {
+    /// Starts a loop with material on its left at its seam near `reference`, and runs it the way a
+    /// part of that handedness runs; its overhangs are not measured yet. An open bead stays as it is.
+    pub(crate) fn start_near(&mut self, reference: Point, resolution: f64, right_handed: bool) {
+        if !self.closed {
+            return;
+        }
+        fn turn<T>(of: &mut [T], start: usize, right_handed: bool) {
+            of.rotate_left(start.min(of.len()));
+            if !right_handed {
+                of.get_mut(1..).into_iter().for_each(<[T]>::reverse);
+            }
+        }
+        let start = seam_index(&self.points, reference, self.width, resolution);
+        turn(&mut self.points, start, right_handed);
+        turn(&mut self.stations, start, right_handed);
     }
-    loop_
 }

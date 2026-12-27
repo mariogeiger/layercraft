@@ -5,7 +5,7 @@ use super::*;
 use crate::gap::gap_fill;
 use crate::nest::nests;
 use crate::tour::tour;
-use layercraft_geom::disc_area;
+use layercraft_geom::{bead_spacing, disc_area, polyline_length};
 
 /// The square loop `half` from the centre `x`, `y`.
 fn square(role: Role, [x, y]: Point, half: f64) -> Path {
@@ -64,4 +64,29 @@ fn a_strip_smaller_than_the_nozzles_opening_takes_no_bead() {
     };
     assert!(beads(0.5).is_empty(), "{:?}", beads(0.5));
     assert!(!beads(2.0).is_empty());
+}
+
+#[test]
+fn a_strip_of_changing_thickness_is_one_bead_that_widens_with_it() {
+    // A strip 20 mm long, 0.2 mm thick at one end and 0.6 at the other, in one area, then in two.
+    let strip = vec![vec![vec![[0.0, -0.1], [20.0, -0.3], [20.0, 0.3], [0.0, 0.1]]]];
+    let h = 0.2;
+    let filled = |role_at: &dyn Fn(Point) -> Role| {
+        gap_fill(&strip, role_at, &|_| [1.0, 0.0], 0.36, h, 0.012, disc_area(0.4)).unwrap()
+    };
+    let beads = filled(&|_| Role::SOLID);
+    let [bead] = beads.as_slice() else { panic!("{} beads", beads.len()) };
+    assert_eq!(bead.stations.len(), bead.points.len());
+    let mut laid = 0.0;
+    for (p, s) in bead.points.windows(2).zip(bead.stations.windows(2)) {
+        let spacing = |s: &Station| bead_spacing(s.width, h);
+        laid += polyline_length(p) * (spacing(&s[0]) + spacing(&s[1])) / 2.0;
+    }
+    // Each side known to within the resolution, the width is to within two.
+    for (p, s) in bead.points.iter().zip(&bead.stations).filter(|(p, _)| (1.0..19.0).contains(&p[0])) {
+        assert!((bead_spacing(s.width, h) - (0.2 + 0.02 * p[0])).abs() < 0.024, "{s:?} at {p:?}");
+    }
+    assert!((laid - 8.0).abs() < 0.1, "{laid} mm² of the strip's 8");
+    let two = filled(&|p| if p[0] < 10.0 { Role::SOLID } else { Role::TOP_SURFACE });
+    assert_eq!(two.len(), 2);
 }

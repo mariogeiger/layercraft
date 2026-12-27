@@ -2,6 +2,18 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.28.3
+
+### Fixed
+
+- The band left between a wall's beads takes one bead from end to end, which widens and thins with
+  it. It took a stroke of its own for every 0.012 mm the band's thickness changed, 0.2 mm long: up to
+  300 on a layer of a lamp's fluted wall, 1.7 mm thick, and 174,000 in the part. What a mesh's facets
+  add to the width, under 0.024 mm, is evened out.
+- A part whose layers bend, with walls holding such a band, no longer fails verification by a few
+  micrometres. Layers bend as far as the nozzle's face, passing over the widest bead, allows; the
+  bead alone in a band, up to 0.82 mm wide, was not counted.
+
 ## 0.28.2
 
 ### Fixed

@@ -7,6 +7,7 @@
 use crate::defaults::{
     BENDING, MATERIALS, Material, Plate, Printer, QUALITIES, Quality, ROLLS_PLY_LAYERS, ROLLS_TILT,
 };
+use layercraft_geom::bead_spacing;
 use layercraft_motion::{Heat, Limits, MotionParams, Templates};
 use layercraft_path::{Crossing, PathParams, SparsePattern};
 use layercraft_region::RegionParams;
@@ -88,8 +89,11 @@ pub fn read(
     let m = &q.motion;
     let cooling = &material.cooling;
     let shape = &printer.nozzle;
-    // Bridges are laid a nozzle wide.
-    let widest = [w.outer_wall, w.inner_wall, w.sparse, w.top_surface, w.solid, nozzle]
+    // Bridges are laid a nozzle wide. One bead alone fills a band up to two spacings `s` thick, and
+    // a wall up to one and a bead: `w + s` wide at most, widest on the thinnest layer.
+    let thinnest = q.layer_height * (1.0 - BENDING.slab_spread);
+    let alone = |w: f64| w + bead_spacing(w, thinnest);
+    let widest = [alone(w.outer_wall), w.inner_wall, w.sparse, w.top_surface, alone(w.solid), nozzle]
         .into_iter()
         .fold(0.0, f64::max);
     // A bead across a band narrower than `v²/a` never runs at its speed: it speeds up and stops.
@@ -110,7 +114,7 @@ pub fn read(
             // less the room kept under it.
             foliation: Some(Foliation {
                 max_slope: BENDING.max_slope,
-                min_layer_height: q.layer_height * (1.0 - BENDING.slab_spread),
+                min_layer_height: thinnest,
                 max_layer_height: q.layer_height * (1.0 + BENDING.slab_spread),
                 max_rise: (shape.protrusion - printer.head_margin).max(0.0),
                 parallel_layers: BENDING.parallel_layers,
@@ -130,7 +134,7 @@ pub fn read(
             one_wall_on_top: q.one_wall_on_top,
             // The path stage lays sparse lines this far apart, one direction per layer.
             sparse_gap: if q.sparse_density > 0.0 {
-                layercraft_geom::bead_spacing(w.sparse, q.layer_height) / q.sparse_density
+                bead_spacing(w.sparse, q.layer_height) / q.sparse_density
             } else {
                 0.0
             },
@@ -360,13 +364,23 @@ mod tests {
     fn a_band_is_crossed_where_a_bead_reaches_its_speed_and_sparse_lines_follow_the_density() {
         let s = of("0.20", "pla");
         assert_eq!(s.path.crossing, Crossing { top: 20.0, inside: 6.25, first_layer: 22.05 });
-        let gap = layercraft_geom::bead_spacing(0.45, 0.2) / 0.15;
+        let gap = bead_spacing(0.45, 0.2) / 0.15;
         assert!((s.region.sparse_gap - gap).abs() < 1e-12);
         let fine = of("0.12", "pla");
         let foliation = fine.layering.foliation.unwrap();
         assert!((foliation.min_layer_height - 0.06).abs() < 1e-12);
         assert!((foliation.max_layer_height - 0.18).abs() < 1e-12);
         assert!((foliation.max_rise - 2.74).abs() < 1e-12);
+    }
+
+    #[test]
+    fn layers_bend_for_the_widest_bead_a_band_takes() {
+        // One bead alone in a band is up to its width and its spacing wide, widest on a layer half
+        // as high: 0.42 + 0.42 - 0.1 (1 - pi/4), under a face 1 mm across. Taken for 0.45 mm wide,
+        // the band inside a wall 1.6 mm thick was ironed deeper than allowed, and nothing written.
+        let reach = of("0.20", "petg-tr").layering.foliation.unwrap().face_reach;
+        let widest = 0.84 - 0.1 * (1.0 - std::f64::consts::FRAC_PI_4);
+        assert!((reach - (1.0 + widest) / 2.0).abs() < 1e-12, "{reach}");
     }
 
     #[test]

@@ -7,10 +7,8 @@
 //! what the two would: `s(w + s(w)) = 2·s(w)`. Thinner still, two walls would run over each other,
 //! or leave nothing. The first layer's beads are `first_layer_width` wide at least.
 
-use crate::seam::seamed;
 use crate::{Path, PathError, PathParams, Role, Station};
 use layercraft_geom::{Contour, Point, Region, Shape, chordal_axis, distance};
-use std::collections::HashMap;
 use std::f64::consts::PI;
 
 /// The beads of the slender `shape` on layer `index`, `height` high: each along one of its centre
@@ -30,21 +28,69 @@ pub(crate) fn beads(
     for line in chordal_axis(&region, PI * height / 4.0, p.resolution, axis_at)? {
         let least = if index == 0 { p.first_layer_width } else { 0.0 };
         let widths: Vec<f64> = line.thickness.iter().map(|t| t.max(least)).collect();
-        let Some(width) = mean(&line.points, &widths, line.closed) else { continue };
-        let (lo, hi) = widths.iter().fold((f64::MAX, f64::MIN), |(lo, hi), w| (lo.min(*w), hi.max(*w)));
-        let mut path = Path::new(Role::OUTER_WALL, width, line.closed, line.points);
-        let key = |q: &Point| (q[0].to_bits(), q[1].to_bits());
-        let at: HashMap<_, _> = path.points.iter().map(key).zip(widths).collect();
-        if path.closed {
-            path.points = seamed(path.points, seam, width, p.resolution, right_handed);
-        }
-        if hi - lo > p.resolution {
-            let width_at = |q: &Point| at.get(&key(q)).copied().unwrap_or(width);
-            path.stations = path.points.iter().map(|q| Station::flat(width_at(q))).collect();
-        }
+        let Some(mut path) = bead(Role::OUTER_WALL, line.closed, line.points, widths, p.resolution) else {
+            continue;
+        };
+        path.start_near(seam, p.resolution, right_handed);
         out.push(path);
     }
     Ok(out)
+}
+
+/// The bead along `points`, `widths` wide at each to within `2·resolution`, as each of its sides is
+/// known to within one: of their mean width along it where they all lie that near it, else changing
+/// evenly between the fewest places. None for a line of no length.
+pub(crate) fn bead(
+    role: Role,
+    closed: bool,
+    points: Vec<Point>,
+    widths: Vec<f64>,
+    resolution: f64,
+) -> Option<Path> {
+    let width = mean(&points, &widths, closed)?;
+    let changes = widths.iter().any(|w| (w - width).abs() > 2.0 * resolution);
+    let stations = if changes {
+        evened(&points, widths, 2.0 * resolution).into_iter().map(Station::flat).collect()
+    } else {
+        Vec::new()
+    };
+    Some(Path { stations, ..Path::new(role, width, closed, points) })
+}
+
+/// `widths` along `points`, changing evenly along the line between the fewest places that keep each
+/// within `tolerance`: between two kept places the one farthest off the even change is kept too.
+fn evened(points: &[Point], mut widths: Vec<f64>, tolerance: f64) -> Vec<f64> {
+    let mut run = 0.0;
+    let steps = points.windows(2).map(|w| match w {
+        &[a, b] => distance(a, b),
+        _ => 0.0,
+    });
+    let along: Vec<f64> = std::iter::once(0.0)
+        .chain(steps.map(|d| {
+            run += d;
+            run
+        }))
+        .collect();
+    let mut spans = vec![(0, widths.len().saturating_sub(1))];
+    while let Some((a, b)) = spans.pop() {
+        let ends = along.get(a).zip(along.get(b)).zip(widths.get(a).zip(widths.get(b)));
+        let Some(((&sa, &sb), (&wa, &wb))) = ends else { continue };
+        let even = |s: f64| if sb > sa { wa + (wb - wa) * (s - sa) / (sb - sa) } else { wa };
+        let inside = || along.iter().enumerate().take(b).skip(a + 1);
+        let off = |(i, &s): (usize, &f64)| (i, widths.get(i).map_or(0.0, |w| (w - even(s)).abs()));
+        match inside().map(off).max_by(|x, y| x.1.total_cmp(&y.1)) {
+            Some((i, d)) if d > tolerance => spans.extend([(a, i), (i, b)]),
+            _ => {
+                let laid: Vec<(usize, f64)> = inside().map(|(i, &s)| (i, even(s))).collect();
+                for (i, w) in laid {
+                    if let Some(slot) = widths.get_mut(i) {
+                        *slot = w;
+                    }
+                }
+            }
+        }
+    }
+    widths
 }
 
 /// The mean along the line of `values`, given at its points; none for a line of no length.

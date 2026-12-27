@@ -12,7 +12,7 @@ use crate::frame::hatch_in_frames;
 use crate::gap::{gap_fill, strips};
 use crate::overhang::{Below, overhang};
 use crate::rolls::RollLines;
-use crate::seam::{Seams, farthest_along, seamed};
+use crate::seam::{Seams, farthest_along};
 use crate::slender;
 use crate::solids::Solids;
 use crate::{Kind, Path, PathError, PathParams, Role, check};
@@ -404,8 +404,7 @@ pub fn islands(
     // The closed beads along the dense areas start at the island's seam too.
     for (island, mark) in islands.iter_mut().zip(&marks) {
         for bead in island.gaps.iter_mut().filter(|g| g.closed) {
-            let points = std::mem::take(&mut bead.points);
-            bead.points = seamed(points, mark.seam, bead.width, p.resolution, mark.right_handed);
+            bead.start_near(mark.seam, p.resolution, mark.right_handed);
         }
     }
     Ok(islands)
@@ -424,8 +423,9 @@ fn walled(
 ) -> Result<(Vec<Island>, Vec<Mark>), PathError> {
     let w = |width: f64| p.width_on(pass.index, width);
     let loop_path = |role: Role, width: f64, contour: &Contour, mark: &Mark| {
-        let points = seamed(contour.clone(), mark.seam, width, p.resolution, mark.right_handed);
-        Path::new(role, width, true, points)
+        let mut path = Path::new(role, width, true, contour.clone());
+        path.start_near(mark.seam, p.resolution, mark.right_handed);
+        path
     };
     let walled = !pass.walls.is_empty();
     let mut islands: Vec<Island> = Vec::new();
