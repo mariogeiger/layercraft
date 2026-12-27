@@ -13,10 +13,12 @@ fn first_helix(lines: &[[Point; 2]]) -> Arc {
         points: ends.to_vec(),
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let paths = Paths {
         carrier: Default::default(),
         passes: vec![PathPass {
+            climb: Default::default(),
             index: 0,
             top: 0.2,
             height: 0.2,

@@ -7,7 +7,8 @@
 //! below the lowest layer, and extrusions on their layer's top, at both ends and halfway: at its
 //! height on a flat layer, within a quarter of its thickness on a bent one, whose beads are
 //! written within the printer's resolution; on a free layer, each bead resting on the plate or on
-//! a bead of a layer before, one to two of its heights below its tip; speeds within the machine's
+//! a bead of a layer before, one to two of its heights below its tip; on a spiral's turn, each between
+//! the top of the layer below and its own; speeds within the machine's
 //! limits, the Z axis's too, accelerations positive; filament flowing no faster than the hot end
 //! melts the pass's own (`Filament`); wipes that move; arcs that end on their circle, at most a
 //! turn; fan between 0 and 1; waits finite and not negative. The machine's own G-code between
@@ -21,7 +22,7 @@ mod clearance;
 use beads::{Allowed, Beads};
 use clearance::intrusion;
 use layercraft_geom::Relief;
-use layercraft_motion::{Filament, Move, POSITION_UNIT, Pass, Program, disc_area};
+use layercraft_motion::{Climb, Filament, Move, POSITION_UNIT, Pass, Program, disc_area};
 use serde::{Deserialize, Serialize};
 
 /// The toolhead's underside, about the nozzle's axis, in mm (`clearance`): the nozzle, a flat
@@ -168,7 +169,10 @@ fn check(m: &Move, from: Option<[f64; 3]>, on: &On, beads: &Beads) -> Option<Str
             // On a flat layer, at its height; on a bent one, within a quarter of the layer's
             // thickness of its top, short of the layer below by far.
             let stray = if relief.is_zero() { SLACK } else { pass.height / 4.0 };
-            if (to[2] - on(to)).abs() > stray || (half[2] - on(half)).abs() > stray {
+            // A spiral's turn climbs through its layer.
+            let climb = if pass.climb.is_level() { 0.0 } else { pass.height };
+            let off = |p: [f64; 3]| !(-stray - climb..=stray).contains(&(p[2] - on(p)));
+            if off(to) || off(half) {
                 return Some(format!("extrusion at z = {} on the layer whose top is at {}", to[2], on(to)));
             }
         }
@@ -243,7 +247,8 @@ pub fn verify(program: &Program, envelope: &Envelope, filaments: &[Filament]) ->
             head: &envelope.toolhead,
             layer: pass.index,
             lift,
-            ironing: envelope.ironing.max(0.0),
+            // A spiral passes over no bead of its own turn.
+            ironing: if pass.climb.is_level() { envelope.ironing.max(0.0) } else { WRITTEN },
             written: WRITTEN,
         };
         let z = pass.z;
@@ -253,8 +258,9 @@ pub fn verify(program: &Program, envelope: &Envelope, filaments: &[Filament]) ->
         if z > envelope.max_z {
             note((k, pass), 0, format!("layer at z = {z} is above the printable height {}", envelope.max_z));
         }
-        // After the machine's layer change the nozzle may be anywhere.
-        let mut at: Option<[f64; 3]> = None;
+        // After the machine's layer change the nozzle may be anywhere, but on a spiral, whose
+        // layer change moves nothing (`layercraft_motion::frame`).
+        let mut at = left.filter(|_| pass.climb == Climb::RunsOn);
         for (i, m) in pass.moves.iter().enumerate() {
             // A free layer's beads stand one bead's height over the plate at the lowest.
             let floor = if pass.free { bed.min(pass.height) } else { bed };

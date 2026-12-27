@@ -26,6 +26,7 @@ const PATHS: PathParams = PathParams {
     resolution: 0.012,
     sparse_pattern: SparsePattern::Lines,
     support: SupportLines { width: 0.4, interface_gap: 0.4 },
+    least_turn: 80.0,
 };
 
 fn region_params() -> RegionParams {
@@ -42,6 +43,7 @@ fn region_params() -> RegionParams {
         bridge_width: 0.4,
         min_sparse_area: 0.0,
         skin_span: 0.0,
+        thinnest_wall: 0.3,
         supports: SupportParams {
             max_bridge: None,
             top_gap: 0.2,
@@ -843,6 +845,7 @@ fn placed(part: &[Point], angle: f64, mirror: bool, shift: Point) -> (impl Fn(Po
 mod directions;
 mod order;
 mod seams;
+mod spiral;
 mod supports;
 mod tour;
 

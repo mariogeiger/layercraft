@@ -44,6 +44,7 @@ pub use time::{Limits, estimate};
 
 use layercraft_geom::{Carrier, GeomError, Warp};
 pub use layercraft_geom::{bead_area, disc_area};
+pub use layercraft_path::Climb;
 use layercraft_path::Role;
 use layercraft_template::TemplateError;
 use layercraft_tune::TuneError;
@@ -117,6 +118,11 @@ pub struct Pass {
     /// beads of the layers before (`verify` holds it to that), `z` the highest the nozzle goes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub free: bool,
+    /// Whether the pass's beads climb to its top from that of the layer below, a turn of a spiral,
+    /// and whether it goes on from where the pass before left the nozzle, over the machine's own
+    /// layer change, which then moves nothing (`frame` holds it to that).
+    #[serde(default, skip_serializing_if = "Climb::is_level")]
+    pub climb: Climb,
     pub moves: Vec<Move>,
 }
 
@@ -368,6 +374,11 @@ pub enum MotionError {
     Tune(#[from] TuneError),
     #[error("the machine's {0} G-code: {1}")]
     Template(String, TemplateError),
+    #[error(
+        "a spiral wall shares the layer at z {0:.2} mm with another program: the nozzle lays the \
+         spiral without leaving it, so each needs its own print"
+    )]
+    SharedSpiral(f64),
     #[error("motion geometry: {0}")]
     Geometry(#[from] GeomError),
 }

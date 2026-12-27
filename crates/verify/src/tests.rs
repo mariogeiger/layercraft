@@ -43,6 +43,7 @@ fn program(moves: Vec<Move>) -> Program {
             height: 0.2,
             warp: Default::default(),
             free: false,
+            climb: Default::default(),
             moves,
             material: 0,
         }],
@@ -94,6 +95,7 @@ fn each_danger_is_caught() {
         height: 0.2,
         warp: Default::default(),
         free: false,
+        climb: Default::default(),
         moves: safe(),
         material: 0,
     });
@@ -108,7 +110,16 @@ fn bead_layer(index: usize, z: f64, dy: f64) -> Pass {
         mv([20.0, 10.0 + dy, z], 0.3, 50.0),
         mv([20.0, 10.0 + dy, z + 0.4], 0.0, 20.0),
     ];
-    Pass { index, z, height: 0.2, warp: Default::default(), free: false, moves, material: 0 }
+    Pass {
+        index,
+        z,
+        height: 0.2,
+        warp: Default::default(),
+        free: false,
+        climb: Default::default(),
+        moves,
+        material: 0,
+    }
 }
 
 #[test]
@@ -182,7 +193,16 @@ fn ramped(z: impl Fn(f64) -> f64) -> Program {
     moves.extend((10..20).rev().map(|x| mv([x as f64, 10.4, z(x as f64)], 0.03, 50.0)));
     moves.push(mv([10.0, 10.4, 1.2], 0.0, 20.0));
     let warp = ramp.warp().clone();
-    let bent = Pass { index: 1, z: 0.4, height: 0.2, warp, free: false, moves, material: 0 };
+    let bent = Pass {
+        index: 1,
+        z: 0.4,
+        height: 0.2,
+        warp,
+        free: false,
+        climb: Default::default(),
+        moves,
+        material: 0,
+    };
     Program { carrier: ramp.carrier().clone(), passes: vec![bead_layer(0, 0.2, 0.0), bent] }
 }
 
@@ -221,6 +241,7 @@ fn beside_bead(y: f64, z: f64, after: After) -> Program {
         height,
         warp: Default::default(),
         free: false,
+        climb: Default::default(),
         moves,
         material,
     };
@@ -298,6 +319,7 @@ fn strand_across(z_start: f64, z: f64) -> Program {
         height: 0.2,
         warp: Default::default(),
         free: true,
+        climb: Default::default(),
         moves: strand,
         material: 0,
     };
@@ -322,4 +344,34 @@ fn a_free_bead_is_caught_inside_plastic_or_hanging_too_high() {
     // Past two heights over the plate at its end.
     let hanging = verify(&strand_across(0.4, 0.5), &ENVELOPE, &FILAMENTS);
     assert!(hanging.iter().any(|v| v.reason.starts_with("free extrusion at z = 0.5")), "{hanging:?}");
+}
+
+/// Over a first layer's bead, a turn of a spiral in two beads of its layer 0.2 to 0.4 mm up, from
+/// where the pass before leaves the nozzle, through the height `mid`.
+fn climbing(mid: f64, climb: Climb) -> Program {
+    let mut first = bead_layer(0, 0.2, 0.0);
+    // Left on its last bead.
+    let beads = first.moves.iter().rposition(|m| m.bead.is_some()).unwrap() + 1;
+    first.moves.truncate(beads);
+    let left = first.moves.last().and_then(|m| m.to).unwrap();
+    let turn = Pass {
+        index: 1,
+        z: 0.4,
+        climb,
+        moves: vec![
+            mv([left[0] + 5.0, left[1] + 5.0, mid], 0.1, 50.0),
+            mv([left[0], left[1] + 10.0, 0.4], 0.1, 50.0),
+        ],
+        ..first.clone()
+    };
+    Program { carrier: Default::default(), passes: vec![first, turn] }
+}
+
+#[test]
+fn a_spiral_climbs_through_its_layer_and_no_lower() {
+    assert_eq!(verify(&climbing(0.3, Climb::RunsOn), &ENVELOPE, &FILAMENTS), vec![]);
+    // The same beads on a layer said to be flat, or under the layer they climb through: caught.
+    let level = verify(&climbing(0.3, Climb::Level), &ENVELOPE, &FILAMENTS);
+    assert!(level.iter().any(|v| v.reason.starts_with("extrusion at z")), "{level:?}");
+    assert!(!verify(&climbing(0.12, Climb::RunsOn), &ENVELOPE, &FILAMENTS).is_empty());
 }

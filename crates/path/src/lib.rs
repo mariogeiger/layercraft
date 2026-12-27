@@ -16,7 +16,8 @@
 //! that crosses a bead already laid at its height is marked (`crossing`). The first layer's beads
 //! are all `first_layer_width` wide. Each wall segment carries the share of its bead that hangs
 //! past the layer below (`overhang`). Each island is traced by the parameters at its centroid. The
-//! supports are islands of their own (`supports`).
+//! supports are islands of their own (`supports`). A shape too thin for two walls is one bead along
+//! its centre line (`slender`); layers that are one such ring each make a spiral (`spiral`).
 
 mod crossing;
 mod families;
@@ -30,7 +31,9 @@ mod overhang;
 mod role;
 mod rolls;
 mod seam;
+mod slender;
 mod solids;
+mod spiral;
 mod supports;
 mod tour;
 
@@ -56,12 +59,70 @@ pub struct Path {
     /// segment `i` running from point `i` to the next; empty where nothing hangs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub overhang: Vec<f64>,
+    /// The bead at each point, where it changes along its way; empty, it is `width` wide all along
+    /// and lies on the layer's top.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stations: Vec<Station>,
+}
+
+/// A bead at one of its points; between two points it changes evenly.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Station {
+    pub width: f64,
+    /// How far under the layer's top the nozzle passes, in mm.
+    pub drop: f64,
+    /// How thick the slab the bead fills is, as a share of the layer's.
+    pub slab: f64,
+}
+
+impl Station {
+    /// A bead `width` wide on the layer's top, through its whole slab.
+    pub fn flat(width: f64) -> Station {
+        Station { width, drop: 0.0, slab: 1.0 }
+    }
+
+    /// The bead the share `t` of the way to `next`.
+    pub fn toward(self, next: Station, t: f64) -> Station {
+        let mix = |a: f64, b: f64| a + t * (b - a);
+        Station {
+            width: mix(self.width, next.width),
+            drop: mix(self.drop, next.drop),
+            slab: mix(self.slab, next.slab),
+        }
+    }
+}
+
+/// How the beads of a pass lie: on the layer's top, or climbing to it from that of the layer below,
+/// a turn of a spiral.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Climb {
+    #[default]
+    Level,
+    /// The first turn, which the nozzle travels to.
+    Starts,
+    /// A turn that goes on from where the pass before ends: the nozzle does not leave the bead.
+    RunsOn,
+}
+
+impl Climb {
+    pub fn is_level(&self) -> bool {
+        *self == Climb::Level
+    }
 }
 
 impl Path {
     /// A bead along `points`, reached by an ordinary move and hanging nowhere.
     pub fn new(role: Role, width: f64, closed: bool, points: Vec<Point>) -> Path {
-        Path { role, width, closed, points, travel_crosses: false, overhang: Vec::new() }
+        Path {
+            role,
+            width,
+            closed,
+            points,
+            travel_crosses: false,
+            overhang: Vec::new(),
+            stations: Vec::new(),
+        }
     }
 
     /// Where the nozzle leaves the bead: back at its start when it is closed.
@@ -75,6 +136,7 @@ impl Path {
         if !self.closed {
             self.points.reverse();
             self.overhang.reverse();
+            self.stations.reverse();
         }
     }
 }
@@ -92,6 +154,8 @@ pub struct PathPass {
     /// lie on it.
     #[serde(default, skip_serializing_if = "Warp::is_zero")]
     pub warp: Warp,
+    #[serde(default, skip_serializing_if = "Climb::is_level")]
+    pub climb: Climb,
     pub paths: Vec<Path>,
 }
 
@@ -153,6 +217,10 @@ pub struct PathParams {
     pub sparse_pattern: SparsePattern,
     /// How the supports' areas are filled.
     pub support: SupportLines,
+    /// The shortest ring a spiral goes round, in mm: as far as the nozzle goes, at its slowest, while
+    /// a layer cools.
+    #[serde(default)]
+    pub least_turn: f64,
 }
 
 /// The supports' lines: `width` wide, the interface's `interface_gap` farther apart than beads
@@ -229,6 +297,9 @@ pub(crate) fn check(p: &PathParams) -> Result<(), PathError> {
     if ![top, inside, first_layer].iter().all(|w| w.is_finite() && *w >= 0.0) {
         return Err(PathError::BadParams("crossing widths must be finite and not negative".into()));
     }
+    if !(p.least_turn.is_finite() && p.least_turn >= 0.0) {
+        return Err(PathError::BadParams("a spiral's least turn must be finite and not negative".into()));
+    }
     if !p.infill_angle.is_finite() {
         return Err(PathError::BadParams("infill angle must be finite".into()));
     }
@@ -294,12 +365,14 @@ pub fn trace(regions: &Regions, field: &Field<PathParams>) -> Result<Paths, Path
                 height: pass.height,
                 material: pass.material,
                 warp: pass.warp.clone(),
+                climb: Climb::Level,
                 paths,
             });
         }
         beneath = families::Beneath::new(dense);
         interface_below = interface;
     }
+    spiral::wind(&mut passes, &regions.passes, field.base());
     Ok(Paths { carrier: regions.carrier.clone(), passes })
 }
 

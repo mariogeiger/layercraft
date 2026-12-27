@@ -12,7 +12,7 @@
 //! at whatever its cut cooled it to, so the pass after it waits for its own (`M109`).
 
 use crate::summary::first_layer_bounds;
-use crate::{MotionError, Program, Templates};
+use crate::{Climb, MotionError, Program, Templates};
 use layercraft_template::{Scope, Value, expand};
 use serde::{Deserialize, Serialize};
 
@@ -69,6 +69,18 @@ fn expand_text(which: &str, template: &str, scope: &Scope) -> Result<String, Mot
         return Err(MotionError::BadParams(format!("the machine's {which} G-code holds a NUL byte")));
     }
     Ok(text)
+}
+
+/// The commands a layer change may give in the middle of a spiral, which leave the nozzle where it
+/// is: the progress (`M73`), heats set but not waited for (`M104`, `M140`), the fans and the
+/// chamber's cooling (`M106`, `M142`), the acceleration (`M204`) and the layer's number (`M991`).
+/// Bambu Studio writes its own layer change, `M73` and `M991`, between the turns of its spirals.
+const STILL: [&str; 7] = ["M73", "M104", "M106", "M140", "M142", "M204", "M991"];
+
+/// Whether a line of the machine's G-code may move the nozzle or its filament.
+fn may_move(line: &str) -> bool {
+    let code = line.split(';').next().unwrap_or_default();
+    code.split_whitespace().next().is_some_and(|word| !STILL.contains(&word))
 }
 
 /// `text` ending with a line break.
@@ -163,6 +175,13 @@ pub fn frame(
             // first layer's temperature, back to its own on the next layer.
             nozzle = heat.nozzle_at(to, 0)?;
             text += &format!("M109 S{nozzle} ; wait for the new filament, as hot as on the first layer\n");
+        }
+        if pass.climb == Climb::RunsOn
+            && let Some(line) = text.lines().find(|line| may_move(line))
+        {
+            return Err(MotionError::BadParams(format!(
+                "a spiral cannot go on over a layer change that moves the nozzle: {line}"
+            )));
         }
         passes.push(text);
     }

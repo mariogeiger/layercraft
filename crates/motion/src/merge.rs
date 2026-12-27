@@ -72,6 +72,11 @@ pub fn merge(programs: &[Program], speed: f64) -> Result<Program, MotionError> {
     let (mut at, mut state, mut below, mut loaded) = (None::<Point3>, 0.0, 0.0, None::<usize>);
     for (index, here) in pieces.chunk_by(|a, b| z_key(a.pass.z) == z_key(b.pass.z)).enumerate() {
         let z = here.first().map_or(0.0, |p| p.pass.z);
+        // A spiral's turn leaves the nozzle on its bead: nothing else fits on its layers.
+        if here.len() > 1 && here.iter().any(|p| !p.pass.climb.is_level()) {
+            return Err(MotionError::SharedSpiral(z));
+        }
+        let climb = here.first().map_or_else(Default::default, |p| p.pass.climb);
         let warp = summed_warp(here, carrier.len())?;
         // The passes at this height, the filament loaded first, then by material, laid before free.
         let mut kinds: Vec<(usize, bool)> = here.iter().map(|p| (p.pass.material, p.pass.free)).collect();
@@ -80,8 +85,9 @@ pub fn merge(programs: &[Program], speed: f64) -> Result<Program, MotionError> {
         for (material, free) in kinds {
             let mut left: Vec<&Piece> =
                 here.iter().filter(|p| (p.pass.material, p.pass.free) == (material, free)).collect();
+            let height = z - below;
             let mut pass =
-                Pass { index, z, height: z - below, material, warp: warp.clone(), free, moves: Vec::new() };
+                Pass { index, z, height, material, warp: warp.clone(), free, climb, moves: Vec::new() };
             while !left.is_empty() {
                 let start = |k: usize| left.get(k).and_then(|p| p.pass.moves.iter().find_map(|m| m.to));
                 let near = |k: usize| at.zip(start(k)).map_or(f64::MAX, |(a, s)| distance2(a, s));

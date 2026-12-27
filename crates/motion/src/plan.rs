@@ -7,13 +7,14 @@
 //! height, so retracts and climbs straight up over the highest the layer reaches on its way; any
 //! other slides along the layer. The helix is kept for where the layer is level around the nozzle. A pass starts over its layer's highest
 //! point, the pass before left at least over its own; done, its beads keep the room the nozzle's
-//! face leaves them over the cuts of the layer below (`room`).
+//! face leaves them over the cuts of the layer below (`room`). A spiral's turns run on from pass to
+//! pass: nothing is pulled back, no travel made, until its last.
 
 use crate::leaf::Leaf;
 use crate::room::{self, Cuts};
 use crate::{Arc, Bead, MotionError, MotionParams, Move, Pass, Program, RoleMotion, bead_area, disc_area};
-use layercraft_geom::{GeomError, Point, Relief, bead_spacing};
-use layercraft_path::{Kind, Path, PathPass, Paths, Rest, Role};
+use layercraft_geom::{GeomError, Point, Relief, bead_spacing, distance};
+use layercraft_path::{Climb, Kind, Path, PathPass, Paths, Rest, Role, Station};
 use layercraft_tune::{Field, centre};
 use std::rc::Rc;
 
@@ -78,6 +79,14 @@ fn mean_section(path: &Path, height: f64, from: f64, to: f64) -> f64 {
     }
 }
 
+/// The mean cross-section of a bead that changes evenly from `a` to `b` along a straight piece, the
+/// layer's slab running from `from` to `to` thick: its spacing times its slab, both linear.
+fn changing_section(height: f64, (a, from): (Station, f64), (b, to): (Station, f64)) -> f64 {
+    let (sa, sb) = (bead_spacing(a.width, height), bead_spacing(b.width, height));
+    let (ta, tb) = (a.slab * from, b.slab * to);
+    ((sa * ta + sb * tb) / 3.0 + (sa * tb + sb * ta) / 6.0).max(0.0)
+}
+
 /// The speed of a bead: by role, the first layer's own, never past the melt limit.
 fn bead_speed(p: &MotionParams, path: &Path, layer: &PathPass) -> f64 {
     let base = if layer.index == 0 {
@@ -121,6 +130,9 @@ fn overhang_fan(p: &MotionParams, role: Role, u: f64, fan: f64) -> f64 {
 fn pushed(p: &MotionParams, path: &Path, height: f64) -> f64 {
     p.flow_ratio * role_motion(p, path.role).flow * section_area(path, height)
 }
+
+/// How far, in mm, a turn of a spiral may start from where the one before ends.
+const JOINED_MM: f64 = 1e-6;
 
 /// The nozzle as the program is written: where it is, what it does, and the moves so far.
 struct State {
@@ -285,10 +297,16 @@ impl State {
         }
     }
 
-    /// Lifts over the layer `leaf` on the way to `start`, travels there and comes down on it:
-    /// leaving with the parameters of the bead left, `leaving`, arriving with `arriving`'s. From
+    /// Lifts over the layer `leaf` on the way to `start`, travels there and comes down to `drop`
+    /// under it: leaving with the parameters of the bead left, `leaving`, arriving with `arriving`'s. From
     /// where the nozzle is not known, it goes over the layer's highest point.
-    fn hop(&mut self, leaving: &MotionParams, arriving: &MotionParams, start: Point, leaf: &Leaf) {
+    fn hop(
+        &mut self,
+        leaving: &MotionParams,
+        arriving: &MotionParams,
+        (start, drop): (Point, f64),
+        leaf: &Leaf,
+    ) {
         self.accel = arriving.travel.accel;
         // Up first: the travel crosses nothing below the hop over the layer on its way.
         let over =
@@ -298,11 +316,11 @@ impl State {
         self.lift(leaving, hop, heading, leaf);
         let height = if self.placed { self.at[2].max(hop) } else { hop };
         self.travel([start[0], start[1], height], arriving.travel.speed);
-        self.travel([start[0], start[1], leaf.z(start)], arriving.travel.speed);
+        self.travel([start[0], start[1], leaf.z(start) - drop], arriving.travel.speed);
     }
 
-    /// Moves to `start` on the layer `leaf`: a short travel slides along it; a longer one, or one
-    /// that would `cross` a laid bead, retracts and lifts. Leaving takes the parameters of the bead
+    /// Moves to `start`, `drop` under the layer `leaf`: a short travel slides along it; a longer one,
+    /// one that ends under it or one that would `cross` a laid bead retracts and lifts. Leaving takes the parameters of the bead
     /// left, `leaving`, whose string it breaks; arriving takes those of the bead reached,
     /// `arriving`. From where a pass starts, which is unknown, the nozzle goes over the layer's
     /// highest point by the hop.
@@ -310,14 +328,14 @@ impl State {
         &mut self,
         leaving: &MotionParams,
         arriving: &MotionParams,
-        start: Point,
+        (start, drop): (Point, f64),
         leaf: &Leaf,
         cross: bool,
     ) {
         let d = (start[0] - self.at[0]).hypot(start[1] - self.at[1]);
-        if !self.placed || cross || d > leaving.retract_min_travel {
+        if !self.placed || cross || drop > 0.0 || d > leaving.retract_min_travel {
             self.retract(leaving);
-            self.hop(leaving, arriving, start, leaf);
+            self.hop(leaving, arriving, (start, drop), leaf);
         } else {
             self.glide(leaf, start, arriving.travel.speed);
         }
@@ -374,9 +392,10 @@ pub fn compile(paths: &Paths, fields: &[Field<MotionParams>]) -> Result<Program,
         // A pass after a filament change lays its beads on plastic the change left to cool: as
         // on the first layers, without the fan, so that they melt into it.
         let changed = material.is_some_and(|m| m != layer.material);
+        let runs_on = layer.climb == Climb::RunsOn;
         material = Some(layer.material);
         if let (Some(previous), Some(left)) = (passes.last_mut(), &previous_leaf) {
-            previous.moves = s.close(&last, left);
+            previous.moves = if runs_on { std::mem::take(&mut s.moves) } else { s.close(&last, left) };
             cuts_here.extend(room::keep(&mut previous.moves, left, &cuts_below, base.face_radius));
         }
         if let Some((index, warp)) = current
@@ -393,22 +412,35 @@ pub fn compile(paths: &Paths, fields: &[Field<MotionParams>]) -> Result<Program,
             material: layer.material,
             warp: layer.warp.clone(),
             free: false,
+            climb: layer.climb,
             moves: Vec::new(),
         });
-        // After the machine's layer change, the nozzle may be anywhere.
-        s.placed = false;
+        // After the machine's layer change, the nozzle may be anywhere, but on a spiral.
+        s.placed &= runs_on;
         let field = fields.get(layer.material).unwrap_or(last_field);
-        for path in &layer.paths {
+        for (k, path) in layer.paths.iter().enumerate() {
             let p = field.at(centre(&path.points, layer.top), MotionParams::check)?;
             let points = path_points(path, p.seam_gap);
             let Some(&start) = points.first() else { continue };
             let fan_off = layer.index < p.fan_off_layers || changed;
             s.fan = if fan_off { 0.0 } else { p.fan_speed };
-            s.go_to(&last, &p, start, &leaf, path.travel_crosses);
+            if runs_on && k == 0 {
+                if !s.placed || distance([s.at[0], s.at[1]], start) > JOINED_MM {
+                    return Err(MotionError::BadParams(format!(
+                        "layer {} goes on with a spiral that the layer before does not leave there",
+                        layer.index
+                    )));
+                }
+            } else {
+                let drop = path.stations.first().map_or(0.0, |s| s.drop);
+                s.go_to(&last, &p, (start, drop), &leaf, path.travel_crosses);
+            }
             s.accel = if layer.index == 0 { p.first_layer_accel } else { role_motion(&p, path.role).accel };
             let speed = bead_speed(&p, path, layer);
             let per_mm3 = p.flow_ratio * role_motion(&p, path.role).flow / disc_area(p.filament_diameter);
-            let bead = Bead { role: path.role, width: path.width };
+            let mut bead = Bead { role: path.role, width: path.width };
+            // The bead at the `i`th point: a loop's first again once round.
+            let station = |i: usize| path.stations.get(i % path.points.len().max(1)).copied();
             for (i, w) in points.windows(2).enumerate() {
                 let &[a, b] = w else { continue };
                 if (b[0] - a[0]).hypot(b[1] - a[1]) <= 0.0 {
@@ -417,11 +449,25 @@ pub fn compile(paths: &Paths, fields: &[Field<MotionParams>]) -> Result<Program,
                 let u = hanging(path, i);
                 let speed = overhang_speed(&p, u, speed);
                 s.fan = if fan_off { 0.0 } else { overhang_fan(&p, path.role, u, p.fan_speed) };
+                let ends = station(i).zip(station(i + 1));
                 let mut from = a;
                 for q in leaf.pieces(a, b) {
                     let l = (q[0] - from[0]).hypot(q[1] - from[1]);
-                    let section = mean_section(path, layer.height, leaf.thickness(from), leaf.thickness(q));
-                    s.push(Some([q[0], q[1], leaf.z(q)]), None, per_mm3 * section * l, speed, Some(bead));
+                    let slab = (leaf.thickness(from), leaf.thickness(q));
+                    let (section, drop) = match ends {
+                        Some((first, last)) => {
+                            let at = |p: Point| first.toward(last, distance(a, p) / distance(a, b));
+                            let (here, there) = (at(from), at(q));
+                            // One width while the bead's stays within the resolution of it.
+                            if (there.width - bead.width).abs() > p.resolution {
+                                bead.width = there.width;
+                            }
+                            (changing_section(layer.height, (here, slab.0), (there, slab.1)), there.drop)
+                        }
+                        None => (mean_section(path, layer.height, slab.0, slab.1), 0.0),
+                    };
+                    let to = [q[0], q[1], leaf.z(q) - drop];
+                    s.push(Some(to), None, per_mm3 * section * l, speed, Some(bead));
                     s.bead.push(s.at);
                     from = q;
                 }

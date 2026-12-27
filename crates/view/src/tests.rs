@@ -82,6 +82,7 @@ fn sections_and_regions_lie_at_mid_height_and_cover_their_area() {
 
     let empty = Vec::new();
     let layer = RegionPass {
+        slender: Vec::new(),
         index: 3,
         material: 0,
         top: 0.8,
@@ -160,10 +161,12 @@ fn a_bent_layer_is_drawn_on_its_bend() {
         points,
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let p = Paths {
         carrier: carrier.clone(),
         passes: vec![PathPass {
+            climb: Default::default(),
             index: 1,
             top: 0.4,
             height: 0.2,
@@ -193,6 +196,7 @@ fn a_bent_layer_is_drawn_on_its_bend() {
     let r = Regions {
         carrier,
         passes: vec![RegionPass {
+            slender: Vec::new(),
             index: 1,
             material: 0,
             top: 0.4,
@@ -225,6 +229,7 @@ fn beads_lie_half_their_height_under_the_nozzle_and_bridges_hang_round() {
         points: square(0.0, 0.0, 5.0),
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let strand = Path {
         role: Role::BRIDGE,
@@ -233,10 +238,12 @@ fn beads_lie_half_their_height_under_the_nozzle_and_bridges_hang_round() {
         points: vec![[0.0, 0.0], [5.0, 0.0]],
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let p = Paths {
         carrier: Default::default(),
         passes: vec![PathPass {
+            climb: Default::default(),
             index: 1,
             top: 0.4,
             height: 0.2,
@@ -278,8 +285,16 @@ fn the_program_lays_beads_turns_helices_and_keeps_time() {
         mv([20.0, 0.0, 0.6], None, 0.0, 200.0, None),
     ];
     let limits = Limits { max_accel: 10_000.0, jerk: 10.0, max_speed_xy: 500.0, max_speed_z: 20.0 };
-    let pass =
-        Pass { index: 0, z: 0.2, height: 0.2, warp: Default::default(), free: false, moves, material: 0 };
+    let pass = Pass {
+        index: 0,
+        z: 0.2,
+        height: 0.2,
+        warp: Default::default(),
+        free: false,
+        climb: Default::default(),
+        moves,
+        material: 0,
+    };
     let c = program(&Program { carrier: Default::default(), passes: vec![pass] }, &limits).unwrap();
     let segments = &c.segments.rows;
     // Nothing before the nozzle is known; the bead, the helix's chords, the travel.
@@ -323,6 +338,7 @@ fn the_thumbnail_shades_a_layer_alike_in_all_its_passes() {
         height: 0.2,
         warp: Default::default(),
         free: false,
+        climb: Default::default(),
         moves: vec![
             Move {
                 to: Some([0.0, y, 0.2]),
@@ -368,8 +384,10 @@ fn the_script_draws_a_sketch_per_layer_and_role_within_the_layers_asked() {
         points: vec![[0.0, y], [5.0, y]],
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let layer = |index: usize| PathPass {
+        climb: Default::default(),
         index,
         top: 0.2 * (index + 1) as f64,
         height: 0.2,

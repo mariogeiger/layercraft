@@ -98,6 +98,10 @@ takes one bead along its chordal axis, its width following the strip.
 A crescent thinning towards its horn, coloured by bead width: two walls of constant width, and
 between them one bead widening and narrowing along its length.
 
+A wall too thin for two walls side by side is one such bead. Where a ring of it is all that layer
+after layer holds, as in a lampshade, the nozzle climbs along it without end: a spiral, with no
+seam, no lift and no stop from its foot to its level rim.
+
 </td>
 <td><img src="docs/images/bead-width.jpg" alt="Part of a thin crescent coloured by bead width: green walls and, between them, a central bead whose colour changes as it widens" width="100%"></td>
 </tr>
@@ -205,7 +209,7 @@ beads spread over time. This is the Benchy, 1400 s into its 2021 s.
 | **mesh** | the solid's triangles, standing on the plate | read from the 3MF, every index and number checked |
 | **sections** | one planar region per layer | the *exact* cut of the mesh at the layer's mid-height: a vertex on the plane counts as above it, so every cut edge is cut once and the loops close with no tolerance |
 | **regions** | each layer split into walls, top and bottom skins, solid and sparse infill, bridges, and the supports under what nothing holds up | Boolean operations and offsets on a nanometre lattice, exact in integers |
-| **paths** | every bead, in printing order | wall loops with their seams lined up, dense insets and lines along the part's own directions, strands across bridges |
+| **paths** | every bead, in printing order | wall loops with their seams lined up, dense insets and lines along the part's own directions, strands across bridges, rings one bead wide wound into a spiral |
 | **program** | every move of the nozzle, layer by layer, each with all it does: where it goes (a line, or an arc climbing about a vertical axis), the filament, speed, acceleration and fan, and the bead it lays | filament from the volume each bead fills, speeds from the machine, time from a look-ahead planner |
 
 Then the machine's own G-code is put around the layers, `verify` checks every move against the

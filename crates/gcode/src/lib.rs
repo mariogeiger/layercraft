@@ -19,7 +19,7 @@ mod stats;
 pub use read::{ReadError, read};
 pub use stats::{LayerStats, Stats, stats};
 
-use layercraft_motion::{Arc, Frame, Move, POSITION_DECIMALS, Program, Summary, disc_area};
+use layercraft_motion::{Arc, Climb, Frame, Move, POSITION_DECIMALS, Program, Summary, disc_area};
 use layercraft_path::Role;
 use std::fmt::Write;
 
@@ -260,7 +260,12 @@ pub fn write(program: &Program, frame: &Frame, s: &Summary, times: &[f64], heade
         }
         for pass in layer {
             if let Some(text) = texts.next() {
+                // Over a spiral's layer change the nozzle stays where it is.
+                let at = w.at;
                 w.machine(text);
+                if pass.climb == Climb::RunsOn {
+                    w.at = at;
+                }
             }
             let t = done.checked_sub(1).and_then(|i| times.get(i)).copied().unwrap_or(0.0);
             let percent = if total > 0.0 { (100.0 * t / total).floor() as u32 } else { 0 };

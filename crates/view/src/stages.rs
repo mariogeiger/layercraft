@@ -22,7 +22,7 @@
 use crate::ply::{Complex, ViewError, float, int};
 use layercraft_geom::{Carrier, Point, Region, Relief, Warp, bounds, slice, triangulate};
 use layercraft_mesh::Mesh;
-use layercraft_motion::{Limits, Program, estimate};
+use layercraft_motion::{Climb, Limits, Program, estimate};
 use layercraft_path::{Paths, Role};
 use layercraft_region::Regions;
 use layercraft_section::Sections;
@@ -278,6 +278,7 @@ pub fn regions(regions: &Regions) -> Result<Complex<0, 2, 2>, ViewError> {
                 polyline(&mut c, contour, true, z, &bend, [index, role])?;
             }
         }
+        fill(&mut c, &layer.slender, z, &bend, [index, role_code(Role::OUTER_WALL)])?;
         let roles = [
             Role::TOP_SURFACE,
             Role::solid_on(layer.index),
@@ -356,11 +357,12 @@ pub fn program(program: &Program, limits: &Limits) -> Result<Complex<1, 8, 0>, V
     let mut last = None;
     let mut slot = 0usize;
     let mut t0 = 0.0;
+    let mut left: Option<[f64; 3]> = None;
     for pass in &program.passes {
         let index = pass.index as f64;
         // After the machine's own G-code the nozzle may be anywhere: nothing is drawn until it
-        // is known.
-        let mut at: Option<[f64; 3]> = None;
+        // is known; a spiral goes on from where it was.
+        let mut at = left.filter(|_| pass.climb == Climb::RunsOn);
         for m in &pass.moves {
             let t1 = times.get(slot).copied().unwrap_or(t0);
             slot += 1;
@@ -395,6 +397,7 @@ pub fn program(program: &Program, limits: &Limits) -> Result<Complex<1, 8, 0>, V
             at = Some(to);
             t0 = t1;
         }
+        left = at.or(left);
     }
     Ok(c)
 }

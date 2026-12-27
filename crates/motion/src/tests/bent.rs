@@ -15,7 +15,15 @@ fn ramp_from(x0: f64) -> Relief {
 }
 
 fn bead(points: Vec<[f64; 2]>) -> Path {
-    Path { role: Role::SOLID, width: 0.4, closed: false, points, travel_crosses: false, overhang: Vec::new() }
+    Path {
+        role: Role::SOLID,
+        width: 0.4,
+        closed: false,
+        points,
+        travel_crosses: false,
+        overhang: Vec::new(),
+        stations: Vec::new(),
+    }
 }
 
 /// A flat first layer, laying nothing, and over it a second bent by the ramp from x = 0, laying
@@ -26,6 +34,7 @@ fn bent(paths: Vec<Path>) -> Paths {
         carrier: ramp.carrier().clone(),
         passes: vec![
             PathPass {
+                climb: Default::default(),
                 index: 0,
                 top: 0.2,
                 height: 0.2,
@@ -33,7 +42,15 @@ fn bent(paths: Vec<Path>) -> Paths {
                 paths: Vec::new(),
                 material: 0,
             },
-            PathPass { index: 1, top: 0.4, height: 0.2, warp: ramp.warp().clone(), paths, material: 0 },
+            PathPass {
+                climb: Default::default(),
+                index: 1,
+                top: 0.4,
+                height: 0.2,
+                warp: ramp.warp().clone(),
+                paths,
+                material: 0,
+            },
         ],
     }
 }
@@ -161,6 +178,7 @@ fn what_the_face_takes_off_a_layer_the_next_gets_back() {
     // and what the first lost, the plastic of both as without the face.
     let mut paths = bent(vec![bead(vec![[8.0, 5.5], [2.0, 5.5]])]);
     let next = PathPass {
+        climb: Default::default(),
         index: 2,
         top: 0.6,
         paths: vec![bead(vec![[2.0, 5.5], [8.0, 5.5]])],
@@ -184,6 +202,7 @@ fn what_the_face_takes_off_any_pass_of_a_layer_the_next_layer_gets_back() {
         ..paths.passes[1].clone()
     };
     let next = PathPass {
+        climb: Default::default(),
         index: 2,
         top: 0.6,
         paths: vec![bead(vec![[2.0, 5.5], [8.0, 5.5]])],
@@ -209,6 +228,7 @@ fn bent_programs_merge_on_their_carriers_joined() {
             height: 0.4,
             warp: ramp.warp().clone(),
             free: false,
+            climb: Default::default(),
             moves: Vec::new(),
             material: 0,
         }],

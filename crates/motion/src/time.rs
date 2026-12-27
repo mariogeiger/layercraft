@@ -8,8 +8,8 @@
 //! leaves along its tangents and runs no faster than its centripetal acceleration allows,
 //! `v²/r ≤ a`. A move in place takes its filament's length over its speed, the nozzle at rest.
 
-use crate::Program;
 use crate::moves::chained;
+use crate::{Climb, Program};
 use serde::{Deserialize, Serialize};
 
 /// The machine's motion limits.
@@ -111,8 +111,10 @@ pub fn estimate(program: &Program, limits: &Limits) -> Vec<f64> {
     };
     let mut at = [0.0; 3];
     for pass in &program.passes {
-        // The machine's layer or filament change stops the nozzle.
-        flush(&mut run, &mut times, &mut done);
+        // The machine's layer or filament change stops the nozzle, but on a spiral.
+        if pass.climb != Climb::RunsOn {
+            flush(&mut run, &mut times, &mut done);
+        }
         for (from, m) in chained(&pass.moves, Some(at)) {
             let from = from.unwrap_or(at);
             let Some(to) = m.to else {

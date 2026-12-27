@@ -26,10 +26,12 @@ fn beads_are_written_as_the_fewest_lines_and_arcs_within_the_resolution() {
         points: points.clone(),
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let paths = Paths {
         carrier: Default::default(),
         passes: vec![PathPass {
+            climb: Default::default(),
             index: 1,
             top: 0.4,
             height: 0.2,

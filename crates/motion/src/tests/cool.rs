@@ -14,8 +14,10 @@ fn waiting_point(points: &[[f64; 2]]) -> [f64; 2] {
         points: points.to_vec(),
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let layer = |index: usize| PathPass {
+        climb: Default::default(),
         index,
         top: 0.2 * (index + 1) as f64,
         height: 0.2,
@@ -110,10 +112,12 @@ fn a_layer_cools_on_its_hidden_beads_before_its_surface() {
         points: vec![[10.0, y], [20.0, y]],
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let paths = Paths {
         carrier: Default::default(),
         passes: vec![PathPass {
+            climb: Default::default(),
             index: 1,
             top: 0.4,
             height: 0.2,
@@ -149,6 +153,7 @@ fn a_layer_in_two_passes_cools_as_one_and_waits_after_its_last() {
         height: 0.2,
         warp: Default::default(),
         free: false,
+        climb: Default::default(),
         moves: vec![travel([10.0, y, 0.2 * (index + 1) as f64], 300.0), bead(y)],
         material,
     };

@@ -62,11 +62,13 @@ fn line(len: f64) -> Paths {
         points: vec![[10.0, 10.0], [10.0 + len, 10.0]],
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     Paths {
         carrier: Default::default(),
         passes: vec![
             PathPass {
+                climb: Default::default(),
                 index: 0,
                 top: 0.2,
                 height: 0.2,
@@ -75,6 +77,7 @@ fn line(len: f64) -> Paths {
                 material: 0,
             },
             PathPass {
+                climb: Default::default(),
                 index: 1,
                 top: 0.4,
                 height: 0.2,
@@ -119,6 +122,7 @@ fn single(moves: Vec<Move>) -> Program {
             height: 0.2,
             warp: Default::default(),
             free: false,
+            climb: Default::default(),
             moves,
             material: 0,
         }],
@@ -217,6 +221,7 @@ fn loops_stop_short_of_their_seam_and_bridges_lay_round_strands() {
         points: vec![[10.0, 10.0], [20.0, 10.0], [20.0, 20.0], [10.0, 20.0]],
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let bridge = Path {
         role: Role::BRIDGE,
@@ -225,11 +230,13 @@ fn loops_stop_short_of_their_seam_and_bridges_lay_round_strands() {
         points: vec![[10.0, 10.0], [20.0, 10.0]],
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let paths = Paths {
         carrier: Default::default(),
         passes: vec![
             PathPass {
+                climb: Default::default(),
                 index: 0,
                 top: 0.2,
                 height: 0.2,
@@ -238,6 +245,7 @@ fn loops_stop_short_of_their_seam_and_bridges_lay_round_strands() {
                 material: 0,
             },
             PathPass {
+                climb: Default::default(),
                 index: 1,
                 top: 0.4,
                 height: 0.2,
@@ -273,6 +281,7 @@ fn a_short_move_slides_and_a_long_one_retracts_and_lifts() {
         let paths = Paths {
             carrier: Default::default(),
             passes: vec![PathPass {
+                climb: Default::default(),
                 index: 1,
                 top: 0.2,
                 height: 0.2,
@@ -312,10 +321,12 @@ fn lifts_turn_a_helix_where_the_nozzle_is_known() {
         points: vec![[10.0, y], [20.0, y]],
         travel_crosses: false,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let paths = Paths {
         carrier: Default::default(),
         passes: vec![PathPass {
+            climb: Default::default(),
             index: 0,
             top: 0.2,
             height: 0.2,
@@ -351,6 +362,7 @@ mod fit;
 mod frame;
 mod lifts;
 mod merge;
+mod spiral;
 
 #[test]
 fn a_helix_runs_at_its_centripetal_limit() {
@@ -480,11 +492,13 @@ fn a_bead_slows_by_how_far_it_hangs() {
         points: vec![[10.0, 10.0], [12.0, 10.0], [14.0, 10.0], [16.0, 10.0], [18.0, 10.0]],
         travel_crosses: false,
         overhang: vec![0.0, 0.3, 0.75, 1.0],
+        stations: Vec::new(),
     };
     let strand = Path::new(Role::BRIDGE, 0.4, false, vec![[18.0, 10.4], [10.0, 10.4]]);
     let paths = Paths {
         carrier: Default::default(),
         passes: vec![PathPass {
+            climb: Default::default(),
             index: 1,
             top: 0.4,
             height: 0.2,
@@ -515,6 +529,7 @@ fn the_pass_after_a_filament_change_goes_without_the_fan() {
     // Layer 2 in two materials, layer 3 in the second: the second material's first pass lies on
     // plastic the change left to cool, and melts into it without the fan; the next layer has it.
     let pass = |index: usize, material: usize, y: f64| PathPass {
+        climb: Default::default(),
         index,
         top: 0.2 * (index + 1) as f64,
         height: 0.2,
@@ -550,11 +565,13 @@ fn a_short_move_lifts_over_a_laid_bead_it_crosses() {
         points,
         travel_crosses: crosses,
         overhang: Vec::new(),
+        stations: Vec::new(),
     };
     let hop = (p.retract_min_travel / 2.0).max(0.1);
     let layer = |crosses: bool| Paths {
         carrier: Default::default(),
         passes: vec![PathPass {
+            climb: Default::default(),
             index: 0,
             top: 0.2,
             height: 0.2,

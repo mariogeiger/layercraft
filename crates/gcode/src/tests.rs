@@ -61,6 +61,7 @@ fn moves_name_only_what_changes() {
             height: 0.2,
             warp: Default::default(),
             free: false,
+            climb: Default::default(),
             moves,
             material: 0,
         }],
@@ -119,6 +120,7 @@ fn arcs_are_written_about_their_centre_and_moves_of_nothing_vanish() {
                 height: 0.2,
                 warp: Default::default(),
                 free: false,
+                climb: Default::default(),
                 moves: first,
                 material: 0,
             },
@@ -128,6 +130,7 @@ fn arcs_are_written_about_their_centre_and_moves_of_nothing_vanish() {
                 height: 0.2,
                 warp: Default::default(),
                 free: false,
+                climb: Default::default(),
                 moves: second,
                 material: 0,
             },
@@ -205,6 +208,7 @@ fn what_is_written_reads_back() {
                 height: 0.2,
                 warp: Default::default(),
                 free: false,
+                climb: Default::default(),
                 moves: first,
                 material: 0,
             },
@@ -214,6 +218,7 @@ fn what_is_written_reads_back() {
                 height: 0.2,
                 warp: Default::default(),
                 free: false,
+                climb: Default::default(),
                 moves: second,
                 material: 0,
             },
@@ -285,6 +290,7 @@ fn filament_too_fine_to_write_is_carried_not_lost() {
             height: 0.2,
             warp: Default::default(),
             free: false,
+            climb: Default::default(),
             moves,
             material: 0,
         }],
@@ -368,6 +374,7 @@ fn a_layer_in_several_passes_is_announced_once_and_its_filaments_listed() {
         height: 0.2,
         warp: Default::default(),
         free: false,
+        climb: Default::default(),
         moves: vec![
             mv(Some([10.0, 10.0, 0.2]), None, 0.0, 300.0, None),
             mv(Some([20.0, 10.0, 0.2]), None, e, 50.0, Some(wall)),
@@ -398,6 +405,7 @@ fn a_filament_change_read_back_starts_a_pass_of_the_filament_it_loads() {
         height: 0.25,
         warp: Default::default(),
         free: false,
+        climb: Default::default(),
         moves: vec![
             mv(Some([10.0 + material as f64, 10.0, 0.25 * (index + 1) as f64]), None, 0.0, 300.0, None),
             mv(Some([20.0, 10.0 + material as f64, 0.25 * (index + 1) as f64]), None, 0.5, 50.0, Some(wall)),
@@ -429,4 +437,39 @@ fn a_filament_change_read_back_starts_a_pass_of_the_filament_it_loads() {
     let mut empty = frame.clone();
     empty.passes[2] = "M620 S1A B\nM621 S1A B".into();
     assert!(read(&text(&program, &empty)).is_err());
+}
+
+#[test]
+fn a_spiral_goes_on_with_an_arc_over_its_layer_change() {
+    // Half a turn on each layer, the second from where the first ends: written as an arc, though
+    // elsewhere the machine's G-code between two passes leaves the nozzle anywhere.
+    let wall = Bead { role: Role::OUTER_WALL, width: 0.45 };
+    let half = |to: [f64; 3]| {
+        let turn = std::f64::consts::PI;
+        mv(Some(to), Some(Arc { centre: [100.0, 100.0], turn }), 1.0, 50.0, Some(wall))
+    };
+    let pass = |index: usize, climb: Climb, moves: Vec<Move>| Pass {
+        index,
+        z: 0.2 * (index + 1) as f64,
+        height: 0.2,
+        warp: Default::default(),
+        free: false,
+        climb,
+        moves,
+        material: 0,
+    };
+    let arcs = |climb: Climb| {
+        let start = mv(Some([110.0, 100.0, 0.0]), None, 0.0, 100.0, None);
+        let passes = vec![
+            pass(0, Climb::Starts, vec![start, half([90.0, 100.0, 0.2])]),
+            pass(1, climb, vec![half([110.0, 100.0, 0.4])]),
+        ];
+        let program = Program { carrier: Default::default(), passes };
+        let text = text(&program, &frame(&["M73 L1", "M73 L2"]));
+        text.lines().filter(|l| l.starts_with("G3")).map(str::to_string).collect::<Vec<_>>()
+    };
+    let spiral = arcs(Climb::RunsOn);
+    assert_eq!(spiral.len(), 2, "{spiral:?}");
+    assert!(spiral[1].starts_with("G3 X110 Y100 Z0.4 I10 J0"), "{spiral:?}");
+    assert_eq!(arcs(Climb::Level).len(), 1);
 }

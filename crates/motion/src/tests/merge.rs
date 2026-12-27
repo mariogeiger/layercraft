@@ -24,6 +24,7 @@ fn programs_merge_layer_by_layer_nearest_first_with_their_filament_as_they_left_
                 height: 0.2,
                 warp: Default::default(),
                 free: false,
+                climb: Default::default(),
                 moves: piece(x, pull, i == 0),
                 material: 0,
             })
@@ -56,6 +57,7 @@ fn programs_merge_layer_by_layer_nearest_first_with_their_filament_as_they_left_
 #[test]
 fn merged_passes_keep_their_material_and_free_strands() {
     let pass = |z: f64, material: usize, free: bool, x: f64| Pass {
+        climb: Default::default(),
         index: 0,
         z,
         height: 0.2,

@@ -14,7 +14,7 @@
 
 use crate::moves::{Point3, chained, end, lengths};
 use crate::park::clear_of;
-use crate::{MotionError, MotionParams, Move, Pass, Program};
+use crate::{Climb, MotionError, MotionParams, Move, Pass, Program};
 use layercraft_geom::Point;
 use layercraft_path::Face;
 use layercraft_tune::{Field, centre};
@@ -59,6 +59,9 @@ pub fn cool(
     let last = fields.last().ok_or_else(|| MotionError::BadParams("no material's parameters".into()))?;
     let mut at = None;
     let count = program.layers().count();
+    // Whether each layer is a turn of a spiral, and whether it goes on from the one before.
+    let climbs: Vec<Climb> =
+        program.layers().map(|l| l.first().map_or_else(Climb::default, |p| p.climb)).collect();
     for (k, layer) in program.layers_mut().enumerate() {
         let ends: Vec<Point> = layer
             .iter()
@@ -92,7 +95,10 @@ pub fn cool(
             }
             at = end(&pass.moves, at);
         }
-        let goal = params.iter().map(|p| p.slow_down_layer_time).fold(0.0, f64::max);
+        let runs_on = climbs.get(k + 1) == Some(&Climb::RunsOn);
+        // A spiral's last layer is two turns, one on the other: each its time to cool.
+        let turns = if !runs_on && climbs.get(k).is_some_and(|c| !c.is_level()) { 2.0 } else { 1.0 };
+        let goal = turns * params.iter().map(|p| p.slow_down_layer_time).fold(0.0, f64::max);
         // The time of the beads that show (`visible`) or not, each slowed by `s` above its floor.
         let time = |visible: bool, s: f64| -> f64 {
             beads.iter().filter(|b| b.shows == visible).map(|b| b.length / slowed(b.speed, s, b.floor)).sum()
@@ -114,7 +120,7 @@ pub fn cool(
                 m.speed = speed;
             }
         }
-        if slowest < goal && k + 1 < count {
+        if slowest < goal && k + 1 < count && !runs_on {
             wait_off(layer, &starts, &leaving, area, goal - slowest);
             at = layer.last().and_then(|pass| end(&pass.moves, None)).or(at);
         }

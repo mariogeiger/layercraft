@@ -137,6 +137,7 @@ pub fn read(
             bridge_width: nozzle,
             min_sparse_area: q.min_sparse_area,
             skin_span: q.skin_span,
+            thinnest_wall: w.thinnest_wall,
             supports: q.supports.clone(),
         },
         path: PathParams {
@@ -155,6 +156,7 @@ pub fn read(
             resolution: q.resolution,
             sparse_pattern: rolls(q.layer_height),
             support: q.support_lines.clone(),
+            least_turn: cooling.min_speed * cooling.layer_time,
         },
         motion: MotionParams {
             filament_diameter: material.diameter,

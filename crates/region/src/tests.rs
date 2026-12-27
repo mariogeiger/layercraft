@@ -21,6 +21,7 @@ const PARAMS: RegionParams = RegionParams {
     bridge_width: 0.4,
     min_sparse_area: 15.0,
     skin_span: 0.0,
+    thinnest_wall: 0.3,
     supports: SUPPORTS,
 };
 
@@ -683,4 +684,37 @@ fn the_supports_under_a_turned_bridge_are_the_turned_supports() {
         .collect();
     let off = area(&difference(&moved, &turned).unwrap()) + area(&difference(&turned, &moved).unwrap());
     assert!(area(&turned) > 40.0 && off < 0.01 * area(&turned), "{off} mm² off of {}", area(&turned));
+}
+
+/// The first two layers of a wall `t` thick and 10 mm long, standing on the plate, drawn in by
+/// 0.1 mm on the first.
+fn fin(t: f64) -> Regions {
+    let mesh = Mesh { bodies: vec![cuboid("fin", [0.0; 3], [10.0, t, 0.4])], ..Mesh::default() };
+    let layering = Layering { first_layer_height: 0.2, layer_height: 0.2, foliation: None };
+    let p = RegionParams { first_layer_shrink: 0.1, ..PARAMS };
+    split(&section(&mesh, &layering).unwrap(), &Field::uniform(p)).unwrap()
+}
+
+#[test]
+fn a_shape_too_thin_for_two_walls_is_slender_and_one_too_thin_for_a_bead_is_left() {
+    // Two walls stand side by side in 0.4 + s(0.4) = 0.7571 mm.
+    let walled = |r: &Regions| r.passes[1].walls.iter().any(|w| !w.is_empty());
+    let single = |r: &Regions| area(&r.passes[1].slender);
+    for t in [0.32, 0.45, 0.75] {
+        let r = fin(t);
+        assert!(!walled(&r) && (single(&r) - 10.0 * t).abs() < 1e-3, "{t}: {}", single(&r));
+        // Nothing else is laid there.
+        assert!(r.passes[1].infill().into_iter().all(Vec::is_empty));
+    }
+    assert!(walled(&fin(0.77)) && single(&fin(0.77)) == 0.0);
+    assert!(!walled(&fin(0.28)) && single(&fin(0.28)) == 0.0);
+}
+
+#[test]
+fn a_thin_wall_on_the_plate_is_drawn_in_only_as_far_as_leaves_a_bead() {
+    // 0.7 mm drawn in by 0.1 a side holds a bead of 0.4: its area is that of the shape drawn in.
+    let first = |t: f64| area(&fin(t).passes[0].slender);
+    assert!((first(0.7) - 9.8 * 0.5).abs() < 0.02, "{}", first(0.7));
+    // 0.45 mm would leave 0.25: it stays whole.
+    assert!((first(0.45) - 10.0 * 0.45).abs() < 0.02, "{}", first(0.45));
 }

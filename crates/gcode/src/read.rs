@@ -12,7 +12,7 @@
 //! turns; `; FEATURE` and `; LINE_WIDTH` name the beads. A dwell (`G4`, or the printer's `M400`
 //! with a time) is a wait where the nozzle is.
 
-use layercraft_motion::{Arc, Bead, Move, Pass, Program};
+use layercraft_motion::{Arc, Bead, Climb, Move, Pass, Program};
 use layercraft_path::Role;
 
 /// Why G-code could not be read.
@@ -157,7 +157,10 @@ pub fn read(text: &str) -> Result<Program, ReadError> {
                 }
                 let (z, height, material) = (*z, *h, loaded);
                 let (warp, free, moves) = (Default::default(), false, Vec::new());
-                passes.push((Pass { index, z, height, material, warp, free, moves }, Vec::new()));
+                passes.push((
+                    Pass { index, z, height, material, warp, free, climb: Climb::Level, moves },
+                    Vec::new(),
+                ));
                 prelude = index > 0;
                 pending = None;
             }

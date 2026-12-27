@@ -160,6 +160,9 @@ pub struct Widths {
     pub solid: f64,
     pub sparse: f64,
     pub first_layer: f64,
+    /// The thinnest wall laid, as one bead that wide: four fifths of the nozzle, under which the
+    /// plastic draws out rather than spreads.
+    pub thinnest_wall: f64,
 }
 
 /// Each role's speed, acceleration and share of the flow, and the slower ones a wall takes as
@@ -287,6 +290,7 @@ const STANDARD: Quality = Quality {
         solid: 0.42,
         sparse: 0.45,
         first_layer: 0.5,
+        thinnest_wall: 0.32,
     },
     first_layer_shrink: 0.15,
     one_wall_on_top: true,

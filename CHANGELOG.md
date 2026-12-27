@@ -2,6 +2,32 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.28.0
+
+### Added
+
+- Spiral walls. Where a ring one bead wide is all that layer after layer holds, the nozzle climbs
+  along it without end, instead of closing each loop and stepping up: no seam, no lift, no
+  retraction, no stop. The height grows evenly along each turn, and each turn runs between its
+  layer's ring and the one below, so a leaning or a pleated wall stays smooth. The first turn
+  swells from nothing on the flat layer that carries it, and one more, level, thins out under the
+  rim: together they lay what the loops would. The drawing decides, no setting: a wall 0.32 to
+  0.79 mm thick with the 0.4 mm nozzle, leaning up to about 45°, at least 80 mm round, alone on
+  its layers. Other layers print as before, under the spiral and over it. The agent's proposal,
+  for a lampshade; the owner's answer: « Excellente idée, j'aime beaucoup cette idée ».
+- `merge` refuses to lay another program on the layers of a spiral, which the nozzle never leaves.
+
+### Changed
+
+- The paths and program stages say how a pass climbs (`climb`), and a path how its bead changes on
+  its way (`stations`); the regions stage keeps the shapes one bead wide apart (`slender`).
+
+### Fixed
+
+- A wall too thin for two beads side by side is one bead, as wide as it is drawn. Under 0.42 mm it
+  was left out without a word, and from there to 0.8 mm it was laid as two beads over each other,
+  up to twice its plastic. A wall under 0.32 mm (`thinnest_wall`) still takes none.
+
 ## 0.27.0
 
 ### Changed

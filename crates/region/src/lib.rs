@@ -16,8 +16,8 @@
 //! Sparse infill narrower than `sparse_gap` or under `min_sparse_area` is solid; a skin crosses
 //! what is narrower than `skin_span` (`runs_on`). First-layer beads are wider, to grip the bed.
 //! With `one_wall_on_top`, inner walls stay only under the layer above, the top reaching the
-//! outer wall. A layer keeps the sections beside it and its `supports`, by filament (`filaments`);
-//! each shape is split by the parameters at its centroid, each material walled alone.
+//! outer wall. A shape too thin for two walls is one bead (`slender`). A layer keeps the sections
+//! beside it and its `supports`; each shape is split by the parameters at its centroid, by filament.
 
 use layercraft_geom::{
     Carrier, GeomError, Moments, RESOLUTION_MM, Region, Shape, Warp, bead_spacing, difference, intersection,
@@ -30,6 +30,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 mod filaments;
+mod slender;
 mod supports;
 
 /// The rules that split a layer.
@@ -60,6 +61,9 @@ pub struct RegionParams {
     /// this, in mm; 0, it stops at every rib and post.
     #[serde(default)]
     pub skin_span: f64,
+    /// The thinnest wall laid, in mm, as one bead that wide: thinner, the shape takes no plastic.
+    #[serde(default)]
+    pub thinnest_wall: f64,
     /// How the parts of layers that nothing holds up are supported: always, wherever a layer
     /// hangs, so that no bead is laid over air with nothing to hold it.
     pub supports: SupportParams,
@@ -106,6 +110,10 @@ pub struct RegionPass {
     pub warp: Warp,
     /// Wall centre lines, outermost first.
     pub walls: Vec<Region>,
+    /// The shapes too thin for two outer walls side by side, whole: each is one bead along its
+    /// centre line.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slender: Region,
     /// Where inner walls are drawn, when not everywhere: under the layer above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inner_walls_within: Option<Region>,
@@ -152,11 +160,13 @@ impl RegionPass {
         ]
     }
 
-    /// The shapes that bound the pass's islands: the outer wall's, or without walls the infill's.
+    /// The shapes that bound the pass's islands: the outer wall's, then the slender ones, or without
+    /// any the infill's.
     pub fn outline(&self) -> Vec<&Shape> {
-        match self.walls.first() {
-            Some(outer) => outer.iter().collect(),
-            None => self.infill().into_iter().flatten().collect(),
+        if self.walls.is_empty() && self.slender.is_empty() {
+            self.infill().into_iter().flatten().collect()
+        } else {
+            self.walls.iter().take(1).flatten().chain(&self.slender).collect()
         }
     }
 }
@@ -210,6 +220,9 @@ fn check(params: &RegionParams) -> Result<(), RegionError> {
     }
     if !params.sparse_gap.is_finite() || params.sparse_gap < 0.0 {
         return Err(RegionError::BadParams("sparse gap must be finite and not negative".into()));
+    }
+    if !(0.0..=3.0).contains(&params.thinnest_wall) {
+        return Err(RegionError::BadParams("the thinnest wall must be 0 to 3 mm".into()));
     }
     if !params.skin_span.is_finite() || params.skin_span < 0.0 {
         return Err(RegionError::BadParams("skin span must be finite and not negative".into()));
@@ -367,19 +380,24 @@ const NOTHING: &Region = &Vec::new();
 pub fn split(sections: &Sections, field: &Field<RegionParams>) -> Result<Regions, RegionError> {
     let base = field.base();
     check(base)?;
-    // Each layer's shapes, first-layer shrink applied, grouped by parameters.
+    // Each layer's shapes that take walls, first-layer shrink applied, grouped by parameters, those
+    // too thin for two, by material, and its area, all of them together.
     let mut layer_parts: Vec<Parts> = Vec::with_capacity(sections.layers.len());
+    let mut slender: Vec<Vec<(usize, Region)>> = Vec::with_capacity(sections.layers.len());
+    let mut areas: Vec<Region> = Vec::with_capacity(sections.layers.len());
     for layer in &sections.layers {
-        let mut shrunk = Vec::new();
+        let (mut walled, mut single, mut area) = (Vec::new(), Vec::new(), Vec::new());
         for (p, material, shapes) in parts(layer, field)? {
-            let shrink = if layer.index == 0 { p.first_layer_shrink } else { 0.0 };
-            shrunk.push((p, material, offset(&shapes, -shrink)?));
+            let sorted = slender::sort(&shapes, &p, layer.index, layer.height)?;
+            area.extend([&sorted.walled, &sorted.slender, &sorted.unlaid].into_iter().flatten().cloned());
+            walled.push((p, material, sorted.walled));
+            single.push((material, sorted.slender));
         }
-        layer_parts.push(shrunk);
+        layer_parts.push(walled);
+        slender.push(single);
+        areas.push(area);
     }
-    // Each layer's area, all its parts together, and what lies inside each part's walls.
-    let areas: Vec<Region> =
-        layer_parts.iter().map(|parts| parts.iter().flat_map(|(_, _, r)| r.clone()).collect()).collect();
+    // What lies inside each part's walls.
     let mut inside_parts: Vec<Vec<Region>> = Vec::with_capacity(areas.len());
     for (i, (layer, parts)) in sections.layers.iter().zip(&layer_parts).enumerate() {
         let mut insides = Vec::with_capacity(parts.len());
@@ -479,6 +497,11 @@ pub fn split(sections: &Sections, field: &Field<RegionParams>) -> Result<Regions
             .collect::<Result<_, RegionError>>()?;
         if own.is_empty() {
             own.push(blank);
+        }
+        for (material, shapes) in slender.get_mut(i).map(std::mem::take).unwrap_or_default() {
+            if let Some(pass) = own.iter_mut().find(|pass| pass.material == material) {
+                pass.slender.extend(shapes);
+            }
         }
         for (material, column) in columns {
             if let Some(pass) = own.iter_mut().find(|pass| pass.material == material) {

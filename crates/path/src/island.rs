@@ -13,6 +13,7 @@ use crate::gap::{gap_fill, strips};
 use crate::overhang::{Below, overhang};
 use crate::rolls::RollLines;
 use crate::seam::{Seams, farthest_along, seamed};
+use crate::slender;
 use crate::solids::Solids;
 use crate::{Kind, Path, PathError, PathParams, Role, check};
 use layercraft_geom::{
@@ -149,7 +150,8 @@ pub fn parts(
     if groups.len() <= 1 {
         return Ok(groups.into_iter().map(|p| (p, pass.clone())).collect());
     }
-    let mut empty = RegionPass { walls: vec![Vec::new(); pass.walls.len()], ..pass.clone() };
+    let mut empty =
+        RegionPass { walls: vec![Vec::new(); pass.walls.len()], slender: Vec::new(), ..pass.clone() };
     for region in empty.infill_mut() {
         region.clear();
     }
@@ -159,7 +161,7 @@ pub fn parts(
         let p = shape.first().and_then(|c| c.first()).copied().unwrap_or([0.0, 0.0]);
         holder(outlines.iter().copied(), p).and_then(|i| group_of.get(i).copied()).unwrap_or(0)
     };
-    let walled = !pass.walls.is_empty();
+    let walled = !(pass.walls.is_empty() && pass.slender.is_empty());
     let mut outline = 0;
     let mut group = |shape: &[Contour], is_outline: bool| {
         if shape.is_empty() {
@@ -171,13 +173,20 @@ pub fn parts(
             Some(held(shape))
         }
     };
-    for (k, wall) in pass.walls.iter().enumerate() {
+    // In the order of `outline`: the outer wall's shapes, the slender ones, then the inner walls'.
+    for shape in pass.walls.iter().take(1).flatten() {
+        let slot = group(shape, true).and_then(|g| parts.get_mut(g)).and_then(|part| part.walls.first_mut());
+        slot.into_iter().for_each(|slot| slot.push(shape.clone()));
+    }
+    for shape in &pass.slender {
+        let part = group(shape, true).and_then(|g| parts.get_mut(g));
+        part.into_iter().for_each(|part| part.slender.push(shape.clone()));
+    }
+    for (k, wall) in pass.walls.iter().enumerate().skip(1) {
         for shape in wall {
-            let slot =
-                group(shape, k == 0).and_then(|g| parts.get_mut(g)).and_then(|part| part.walls.get_mut(k));
-            if let Some(slot) = slot {
-                slot.push(shape.clone());
-            }
+            let part = group(shape, false).and_then(|g| parts.get_mut(g));
+            let slot = part.and_then(|part| part.walls.get_mut(k));
+            slot.into_iter().for_each(|slot| slot.push(shape.clone()));
         }
     }
     for (j, region) in pass.infill().into_iter().enumerate() {
@@ -421,7 +430,8 @@ fn walled(
     let walled = !pass.walls.is_empty();
     let mut islands: Vec<Island> = Vec::new();
     let mut marks: Vec<Mark> = Vec::new();
-    for shape in pass.outline() {
+    let slender_from = pass.walls.first().map_or(0, Vec::len);
+    for (at, shape) in pass.outline().into_iter().enumerate() {
         let Some(outline) = shape.first().cloned() else { continue };
         let solid = bodies.solid_of(index, &outline);
         let frame = solid.map(|s| bodies.frame(s)).unwrap_or_default();
@@ -430,12 +440,19 @@ fn walled(
             .unwrap_or_else(|| farthest_along(&outline, &frame, p.resolution));
         let mut mark = Mark { seam: reference, right_handed: frame.right_handed() };
         let mut island = Island::new(outline);
-        for (n, c) in shape.iter().enumerate().filter(|_| walled) {
+        for (n, c) in shape.iter().enumerate().filter(|_| walled && at < slender_from) {
             let path = loop_path(Role::OUTER_WALL, w(p.outer_wall_width), c, &mark);
             if n == 0 {
                 mark.seam = path.points.first().copied().unwrap_or(mark.seam);
             }
             island.walls.push((0, path));
+        }
+        if !pass.slender.is_empty() && at >= slender_from {
+            let axis_at = |q: Point| bodies.frame_at(index, q).axis();
+            let start = (mark.seam, mark.right_handed);
+            let beads = slender::beads(shape, p, (pass.index, pass.height), &axis_at, start)?;
+            mark.seam = beads.first().and_then(|b| b.points.first()).copied().unwrap_or(mark.seam);
+            island.walls.extend(beads.into_iter().map(|bead| (0, bead)));
         }
         if let Some(s) = solid {
             seams.keep(s, mark.seam);
@@ -475,7 +492,11 @@ fn walled(
     if let Some(below) = &pass.below {
         let support = Below::new(below, w(p.outer_wall_width).max(w(p.inner_wall_width)));
         for (_, path) in islands.iter_mut().flat_map(|island| island.walls.iter_mut()) {
-            (path.points, path.overhang) = overhang(&path.points, path.closed, &support, path.width);
+            let (points, hangs) = overhang(&path.points, path.closed, &support, path.width);
+            if !path.stations.is_empty() {
+                path.stations = slender::restation(path, &points);
+            }
+            (path.points, path.overhang) = (points, hangs);
         }
     }
     Ok((islands, marks))

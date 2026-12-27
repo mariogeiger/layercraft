@@ -31,6 +31,7 @@ fn passes_of_other_materials_change_the_filament_between_them() {
         height: 0.2,
         warp: Default::default(),
         free: false,
+        climb: Default::default(),
         moves: vec![travel([x - 1.0, 0.0, 0.2], 100.0), bead(x)],
         material,
     };
