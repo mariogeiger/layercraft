@@ -54,7 +54,7 @@ pub fn deliver(mut program: Program, d: &Delivery) -> Result<String, String> {
     // Each material's filament, which its passes' moves push and are held to.
     let fed: Vec<Filament> = (0..materials).map(|k| filaments.of(k).motion.filament()).collect();
     layercraft_motion::fit(&mut program, motion.resolution, motion.arc_fitting);
-    layercraft_motion::cool(&mut program, &fields, settings.envelope.area).map_err(|e| e.to_string())?;
+    layercraft_motion::cool(&mut program, &fields).map_err(|e| e.to_string())?;
     // Held to the machine's limits last: slowing only lengthens the layers cooled.
     let slowed = layercraft_motion::limit(&mut program, &fed, motion.limits.max_speed_z);
     let times = layercraft_motion::estimate(&program, &motion.limits);

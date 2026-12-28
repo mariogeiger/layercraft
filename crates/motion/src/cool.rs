@@ -6,37 +6,24 @@
 //! material's `slow_down_min_speed` (a bead slower already keeps its speed); then, when that is not
 //! enough, the beads that show too. The surface keeps one speed from layer to layer, where a layer
 //! slowed whole would lay it slower than its neighbours, and show as a band. A layer still shorter
-//! than `T` at that floor, as small as a chimney's, waits out the rest after its last pass: from
-//! its hop over the layer the nozzle goes `CLEARANCE` past every bead of the layer, the nearest way
-//! that stays on the plate, where the fan cools them and the hot end no longer warms them. It waits
-//! with its filament pulled back `wait_retraction`, so that it oozes no string to bring back, and
-//! the next layer pushes that back where its first bead starts, on the part. Nothing lands on the
-//! last layer: it does not wait. Travels, wipes and lifts keep their speed. Each pass
-//! takes its material's parameters at the layer's centre, the layer the longest `T` among them.
+//! than `T` at that floor, as small as a chimney's, slows whole, by one more factor, down to
+//! `CREEP`: the nozzle spends the layer's time laying it. It never waits beside the part, where it
+//! oozes a string, however far its filament is pulled back, and lays it on the part as it comes
+//! back. Nothing lands on the last layer: it keeps to the floor. Travels, wipes and lifts keep
+//! their speed. Each pass takes its material's parameters at the layer's centre, the layer the
+//! longest `T` among them.
 
-use crate::merge::pulled;
-use crate::moves::{Point3, chained, end, lengths};
-use crate::park::clear_of;
-use crate::{Climb, MotionError, MotionParams, Move, Pass, Program};
+use crate::moves::{end, lengths};
+use crate::{Climb, MotionError, MotionParams, Program};
 use layercraft_geom::Point;
 use layercraft_path::Face;
 use layercraft_tune::{Field, centre};
 use std::rc::Rc;
 
-/// How far past a layer's beads its nozzle waits, in mm: a hot end some 20 mm across warms what
-/// lies under it.
-const CLEARANCE: f64 = 10.0;
-
-/// The most a chord of an arc may fall short of it, in mm, when a bead's arc is sampled: far
-/// under the clearance, so the beads' hull is theirs to that.
-const ARC_SAMPLING_MM: f64 = 1e-3;
-
-/// Points along bead `m`, laid from `from`, whose hull holds it: its ends, and for an arc chords
-/// within `ARC_SAMPLING_MM` of it.
-fn sampled(m: &Move, from: Point3) -> Vec<Point> {
-    let steps = m.chords(from, ARC_SAMPLING_MM);
-    (0..=steps).map(|k| m.point(from, k as f64 / steps as f64)).map(|p| [p[0], p[1]]).collect()
-}
+/// The slowest a bead is laid to give its layer time, in mm/s. A PETG nozzle left to itself oozes
+/// some 0.08 mm³/s, by the strings it left on a lamp shade's tip: what a bead 0.42 mm wide and
+/// 0.2 mm high takes at 1 mm/s. Slower, the ooze would lay more than the bead.
+const CREEP: f64 = 1.0;
 
 /// One bead of a layer, as its cooling sees it.
 struct Laid {
@@ -51,39 +38,16 @@ struct Laid {
     floor: f64,
 }
 
-/// Where a pass pushes its filament back in place, before its first bead: the index of that move.
-fn push_back(pass: &Pass) -> Option<usize> {
-    pass.moves.iter().take_while(|m| m.bead.is_none()).position(|m| m.to.is_none() && m.e > 0.0)
-}
-
 /// Gives each layer of `program` the time to cool before the next, each pass with its material's
-/// `fields` (the last given standing for those past them), on a plate whose printable area is
-/// `area`, `[min, max]`.
-pub fn cool(
-    program: &mut Program,
-    fields: &[Field<MotionParams>],
-    area: [[f64; 2]; 2],
-) -> Result<(), MotionError> {
+/// `fields` (the last given standing for those past them).
+pub fn cool(program: &mut Program, fields: &[Field<MotionParams>]) -> Result<(), MotionError> {
     let last = fields.last().ok_or_else(|| MotionError::BadParams("no material's parameters".into()))?;
     let mut at = None;
     let count = program.layers().count();
     // Whether each layer is a turn of a spiral, and whether it goes on from the one before.
     let climbs: Vec<Climb> =
         program.layers().map(|l| l.first().map_or_else(Climb::default, |p| p.climb)).collect();
-    // The material each layer starts by pushing back, if it does.
-    let resumed: Vec<Option<usize>> =
-        program.layers().map(|l| l.first().filter(|p| push_back(p).is_some()).map(|p| p.material)).collect();
-    // How far the filament is pulled back, and how much more of it for a wait just over.
-    let (mut held, mut owed) = (0.0, 0.0);
     for (k, layer) in program.layers_mut().enumerate() {
-        held = layer.iter().fold(held, |h, pass| pulled(&pass.moves, h));
-        if owed > 0.0
-            && let Some(pass) = layer.first_mut()
-            && let Some(m) = push_back(pass).and_then(|i| pass.moves.get_mut(i))
-        {
-            m.e += owed;
-        }
-        owed = 0.0;
         let ends: Vec<Point> = layer
             .iter()
             .flat_map(|p| &p.moves)
@@ -96,12 +60,8 @@ pub fn cool(
             .iter()
             .map(|p| fields.get(p.material).unwrap_or(last).at(middle, MotionParams::check))
             .collect::<Result<Vec<Rc<MotionParams>>, MotionError>>()?;
-        let Some(leaving) = params.last().cloned() else { continue };
-        // Where the nozzle enters each pass.
-        let mut starts = Vec::with_capacity(layer.len());
         let mut beads = Vec::new();
         for (i, (pass, p)) in layer.iter().zip(&params).enumerate() {
-            starts.push(at);
             let laid = pass.moves.iter().zip(lengths(&pass.moves, at)).enumerate();
             for (index, (m, length)) in laid.filter(|(_, (m, _))| m.bead.is_some() && m.speed > 0.0) {
                 let shows = m.bead.is_some_and(|b| b.role.face != Face::Inside);
@@ -135,76 +95,17 @@ pub fn cool(
         } else {
             (0.0, factor(|s| time(false, 0.0) + time(true, s), goal))
         };
+        // Still too short with every bead at its floor: the whole layer slower, by one factor.
+        let whole = if slowest < goal && k + 1 < count { slowest / goal } else { 1.0 };
         for b in &beads {
-            let speed = slowed(b.speed, if b.shows { visible } else { hidden }, b.floor);
+            let at_floor = slowed(b.speed, if b.shows { visible } else { hidden }, b.floor);
+            let speed = slowed(at_floor, whole, CREEP);
             if let Some(m) = layer.get_mut(b.pass).and_then(|pass| pass.moves.get_mut(b.index)) {
                 m.speed = speed;
             }
         }
-        if slowest < goal && k + 1 < count && !runs_on {
-            // A filament change pulls the filament back by itself.
-            let same = layer.last().map(|p| p.material);
-            if resumed.get(k + 1).is_some_and(|&next| next.is_some() && next == same) {
-                owed = (leaving.wait_retraction - held).max(0.0);
-            }
-            wait_off(layer, &starts, &leaving, area, goal - slowest, owed);
-            at = layer.last().and_then(|pass| end(&pass.moves, None)).or(at);
-        }
     }
     Ok(())
-}
-
-/// Ends `layer`, its passes entered from `starts`, with the nozzle `seconds` off its beads: up to
-/// its hop, over to the nearest point `CLEARANCE` from every bead within `area` (`park`), and
-/// there, still, with the last pass's parameters `p`, its filament pulled back by `pull` more
-/// before it leaves. With nowhere on the plate that far off, it waits over the layer at its hop.
-fn wait_off(
-    layer: &mut [Pass],
-    starts: &[Option<Point3>],
-    p: &MotionParams,
-    area: [[f64; 2]; 2],
-    seconds: f64,
-    pull: f64,
-) {
-    let mut beads: Vec<Point> = Vec::new();
-    let mut heading = [0.0, 0.0];
-    for (pass, &start) in layer.iter().zip(starts) {
-        for (from, m) in chained(&pass.moves, start).filter(|(_, m)| m.bead.is_some()) {
-            let Some(from) = from else { continue };
-            beads.extend(sampled(m, from));
-            let (_, arrival) = m.directions(from);
-            let along = arrival[0].hypot(arrival[1]);
-            if along > 0.0 {
-                heading = [arrival[0] / along, arrival[1] / along];
-            }
-        }
-    }
-    let (Some(pass), Some(&start)) = (layer.last_mut(), starts.last()) else { return };
-    let stop = end(&pass.moves, start);
-    let fan = pass.moves.last().map_or(p.fan_speed, |m| m.fan);
-    let go = |to: Point3| Move {
-        to: Some(to),
-        arc: None,
-        e: 0.0,
-        speed: p.travel.speed,
-        accel: p.travel.accel,
-        fan,
-        bead: None,
-        wait: 0.0,
-    };
-    if pull > 0.0 {
-        pass.moves.push(Move { to: None, e: -pull, speed: p.retract_speed, ..go([0.0; 3]) });
-    }
-    if let Some(stop) = stop {
-        let z = stop[2].max(pass.highest() + p.z_hop);
-        if stop[2] < z {
-            pass.moves.push(go([stop[0], stop[1], z]));
-        }
-        if let Some(q) = clear_of(&beads, [stop[0], stop[1]], heading, CLEARANCE, area) {
-            pass.moves.push(go([q[0], q[1], z]));
-        }
-    }
-    pass.moves.push(Move { to: None, wait: seconds, ..go([0.0; 3]) });
 }
 
 /// A bead's speed `v` slowed by the factor `s`, held at `floor` unless it was slower already.

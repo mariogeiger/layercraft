@@ -2,6 +2,21 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.28.5
+
+### Fixed
+
+- A tip ends clean, without a tuft of strings. A layer still too short to cool with its beads at
+  their slowest, as at a cone's tip or a chimney's top, now slows whole, down to 1 mm/s, and the
+  nozzle never leaves it. It went to wait beside the part, up to 6 s a layer, oozed there whatever
+  its filament was pulled back, and laid the string on the part as it came back. Printed in PETG,
+  the last 12 mm of a lamp shade had strings on the layers that waited and on no other; laid slowly,
+  in the same time, they have none. A simulation of the part's heat has them as cool either way.
+
+### Removed
+
+- The wait beside the part and its `wait_retraction`.
+
 ## 0.28.4
 
 ### Fixed

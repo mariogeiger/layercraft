@@ -17,7 +17,7 @@ use layercraft_geom::{Carrier, Warp};
 
 /// How far a program's filament is pulled back after each of its moves: retractions and wipes
 /// pull, pushes in place give back, beads leave it as it is.
-pub fn pulled(moves: &[Move], before: f64) -> f64 {
+fn pulled(moves: &[Move], before: f64) -> f64 {
     moves.iter().filter(|m| m.bead.is_none()).fold(before, |p, m| p - m.e)
 }
 

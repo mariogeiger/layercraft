@@ -84,8 +84,8 @@ fn a_spiral_does_not_stop_between_its_layers() {
 }
 
 #[test]
-fn a_spiral_never_waits_but_after_its_last_layer() {
-    // Far too short to cool, at the slowest: loops would wait off the part after each layer.
+fn a_spiral_too_short_to_cool_slows_and_is_never_left() {
+    // Far too short to cool at its floor of 10 mm/s: every turn creeps, one bead without a stop.
     let mut p = params();
     p.slow_down_layer_time = 100.0;
     let mut paths = spiral(3);
@@ -98,9 +98,14 @@ fn a_spiral_never_waits_but_after_its_last_layer() {
     };
     paths.passes.push(cap);
     let mut program = compiled(&paths, &p);
-    cool(&mut program, &[Field::uniform(p)], PLATE).unwrap();
-    let waits: Vec<bool> = program.passes.iter().map(|l| l.moves.iter().any(|m| m.wait > 0.0)).collect();
-    assert_eq!(waits, [true, false, false, true, false]);
+    let before = program.clone();
+    cool(&mut program, &[Field::uniform(p)]).unwrap();
+    for (pass, was) in program.passes.iter().zip(&before.passes) {
+        assert_eq!(pass.moves.len(), was.moves.len());
+        let slowest =
+            pass.moves.iter().filter(|m| m.bead.is_some()).map(|m| m.speed).fold(f64::MAX, f64::min);
+        assert!(if pass.index < 4 { slowest < 10.0 } else { slowest == 10.0 }, "{} {slowest}", pass.index);
+    }
 }
 
 #[test]

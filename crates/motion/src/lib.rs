@@ -12,8 +12,7 @@
 //! Speeds come by role, slowed by the share of the bead over air (`overhang_speeds`, by band, with
 //! `overhang_fan_speed` past a share): a wall's as measured, a bridge's strand wholly, as slow as a
 //! wall over air; all capped by the hot end's volumetric limit. A layer too short to cool is slowed
-//! by a pass of its own (`cool`), and waits out the rest off the part when even its slowest is too
-//! short; the beads are written as the fewest lines and arcs within the resolution (`fit`), and
+//! by a pass of its own (`cool`), its nozzle never leaving it to wait; the beads are written as the fewest lines and arcs within the resolution (`fit`), and
 //! every move is held to its filament's melt limit and the Z axis's speed (`limit`). Leaving a
 //! bead, the nozzle wipes back over it while it pulls the filament, then climbs one turn of a helix:
 //! moving sideways as it rises, it breaks the string instead of stretching it. Each bead takes the
@@ -26,7 +25,6 @@ mod leaf;
 mod limit;
 mod merge;
 mod moves;
-mod park;
 mod plan;
 mod plane;
 mod room;
@@ -245,10 +243,6 @@ pub struct MotionParams {
     pub deretract_speed: f64,
     /// Travels shorter than this slide without retracting, unless they cross a laid bead.
     pub retract_min_travel: f64,
-    /// How far the filament stands pulled back while the nozzle waits off a layer, in mm, where
-    /// that is more than its last retraction left it.
-    #[serde(default)]
-    pub wait_retraction: f64,
     /// How far short of its start a loop stops, in mm.
     pub seam_gap: f64,
     /// How far back over the last bead the nozzle wipes while retracting, in mm (0: no wipe).
@@ -262,8 +256,8 @@ pub struct MotionParams {
     /// and lower on a bent layer: each bead pushes only the plastic that stays (0: none planed).
     #[serde(default)]
     pub face_radius: f64,
-    /// The least time a layer takes, to cool before the next lands on it, in seconds: slowed
-    /// down to `slow_down_min_speed`, then waiting off the part.
+    /// The least time a layer takes, to cool before the next lands on it, in seconds: its hidden
+    /// beads slowed down to `slow_down_min_speed`, then its surface, then the whole layer slower.
     pub slow_down_layer_time: f64,
     pub slow_down_min_speed: f64,
     pub fan_speed: f64,
@@ -344,7 +338,6 @@ impl MotionParams {
             ("jerk", self.limits.jerk, unbounded),
             ("retraction", self.retract_length, unbounded),
             ("least travel retracted", self.retract_min_travel, unbounded),
-            ("retraction for a wait", self.wait_retraction, unbounded),
             ("seam gap", self.seam_gap, unbounded),
             ("wipe", self.wipe_distance, unbounded),
             ("share retracted before the wipe", self.retract_before_wipe, 1.0),

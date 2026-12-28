@@ -145,8 +145,7 @@ bar stands on columns.
 
 **Speed follows what the bead rests on.** A look-ahead planner gives every move its speed and
 time. A wall slows by the share of its bead that hangs over air, every bead is held to what the
-hot end melts, and a layer that would print faster than it cools slows down, then waits off the
-part.
+hot end melts, and a layer that would print faster than it cools slows down until it does not.
 
 The Benchy's moves coloured by speed: the hull leaning out over the plate at 50 mm/s, in blue,
 like the edges above its windows; the walls above at 200 mm/s.
