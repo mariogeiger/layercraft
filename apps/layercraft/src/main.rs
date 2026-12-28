@@ -11,6 +11,7 @@
 //!   layercraft view part.3mf --out view.json   a SolidCraft script drawing the toolpaths
 //!   layercraft merge a.json b.gcode.3mf --out plate.gcode.3mf   several programs on one plate
 //!   layercraft compare ours.gcode.3mf theirs.gcode   side by side, layer by layer
+//!   layercraft simulate part.gcode.3mf [--material petg-tr]   the heat of each layer, foreseen
 //!
 //! Nothing here sends a file to a printer or starts a print.
 
@@ -20,6 +21,7 @@ mod defaults;
 mod deliver;
 mod pipeline;
 mod settings;
+mod simulate;
 
 use clap::Parser;
 

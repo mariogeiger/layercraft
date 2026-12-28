@@ -91,6 +91,21 @@ enum Command {
     },
     /// Compare two G-code files (.gcode or .gcode.3mf), layer by layer and feature by feature.
     Compare { ours: PathBuf, theirs: PathBuf },
+    /// Foresee a program's heat, layer by layer: how hot each layer still is when the next lands
+    /// on it, and how long the nozzle stands off the part, oozing.
+    Simulate {
+        /// A program stage (.json) or G-code from any slicer (.gcode, .gcode.3mf).
+        input: PathBuf,
+        /// The filament, as for `compile`.
+        #[arg(long, default_value = defaults::MATERIAL)]
+        material: String,
+        /// The plate type, as for `compile`.
+        #[arg(long)]
+        bed: Option<String>,
+        /// Every layer, not only the ten hottest and those left to ooze.
+        #[arg(long)]
+        all: bool,
+    },
     /// Write a SolidCraft script that draws the toolpaths, one sketch per layer and role.
     View {
         /// A 3MF, or a paths stage file.
@@ -276,6 +291,12 @@ pub fn run(cli: Cli) -> Result<(), String> {
             let report =
                 crate::compare::report(&pipeline::read_gcode(&ours)?, &pipeline::read_gcode(&theirs)?);
             print!("{report}");
+            Ok(())
+        }
+        Command::Simulate { input, material, bed, all } => {
+            let choices = Choices { flat: false, infill: None, column: None, interface: None };
+            let s = setup(defaults::QUALITY, &material, bed.as_deref(), None, choices)?;
+            print!("{}", crate::simulate::report(&pipeline::read_program(&input)?, &s, all)?);
             Ok(())
         }
         Command::View { input, printing: p, layers, flat, infill } => {

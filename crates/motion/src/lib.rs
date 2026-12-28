@@ -36,6 +36,7 @@ pub use fit::fit;
 pub use frame::{Frame, Heat, frame};
 pub use limit::limit;
 pub use merge::merge;
+pub use moves::chained;
 pub use plan::compile;
 pub use summary::{Summary, summarize};
 pub use time::{Limits, estimate};

@@ -2,6 +2,17 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.28.6
+
+### Added
+
+- `layercraft simulate part.gcode.3mf` foresees a print's flaws from its program, layercraft's or
+  another slicer's, in under a second: how hot each layer still is when the next lands on it, and
+  how long the nozzle stands off the part, oozing. On a lamp shade whose tip came out with strings
+  it names the 28 layers that waited. Against the tip's heat simulated cell by cell, 0.2 mm apart, it
+  reads low, by up to 15 °C on layers given their time to cool and more on those given none, 82 °C
+  for 116 °C: it ranks a part's layers, and does not measure them.
+
 ## 0.28.5
 
 ### Fixed

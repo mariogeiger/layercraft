@@ -262,6 +262,7 @@ layercraft compile part.3mf --out part.gcode.3mf --quality 0.12 --material petg-
 layercraft compile part.3mf --out part.gcode.3mf --tune tune.json   # vary settings by place
 layercraft merge a.json b.gcode.3mf --out plate.gcode.3mf   # several programs on one plate
 layercraft compare part.gcode.3mf other.gcode   # side by side with another slicer's output
+layercraft simulate part.gcode.3mf   # how hot each layer is when the next lands on it
 ```
 
 Every default is layercraft's own and hard-coded in one file,

@@ -417,6 +417,9 @@ const PETG_TRANSLUCENT: Material = Material {
     ..PLA
 };
 
+/// The air around the part as it prints, in °C, as `simulate` takes it.
+pub const CHAMBER_AIR: f64 = 38.0;
+
 /// The materials, by the name the command line gives them.
 pub static MATERIALS: [(&str, Material); 2] = [("pla", PLA), ("petg-tr", PETG_TRANSLUCENT)];
 

@@ -1,0 +1,13 @@
+[package]
+name = "layercraft-heat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+layercraft-motion = { path = "../motion" }
+layercraft-path = { path = "../path" }
+
+[lints]
+workspace = true
