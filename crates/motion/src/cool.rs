@@ -8,10 +8,13 @@
 //! slowed whole would lay it slower than its neighbours, and show as a band. A layer still shorter
 //! than `T` at that floor, as small as a chimney's, waits out the rest after its last pass: from
 //! its hop over the layer the nozzle goes `CLEARANCE` past every bead of the layer, the nearest way
-//! that stays on the plate, where the fan cools them and the hot end no longer warms them. Nothing
-//! lands on the last layer: it does not wait. Travels, wipes and lifts keep their speed. Each pass
+//! that stays on the plate, where the fan cools them and the hot end no longer warms them. It waits
+//! with its filament pulled back `wait_retraction`, so that it oozes no string to bring back, and
+//! the next layer pushes that back where its first bead starts, on the part. Nothing lands on the
+//! last layer: it does not wait. Travels, wipes and lifts keep their speed. Each pass
 //! takes its material's parameters at the layer's centre, the layer the longest `T` among them.
 
+use crate::merge::pulled;
 use crate::moves::{Point3, chained, end, lengths};
 use crate::park::clear_of;
 use crate::{Climb, MotionError, MotionParams, Move, Pass, Program};
@@ -48,6 +51,11 @@ struct Laid {
     floor: f64,
 }
 
+/// Where a pass pushes its filament back in place, before its first bead: the index of that move.
+fn push_back(pass: &Pass) -> Option<usize> {
+    pass.moves.iter().take_while(|m| m.bead.is_none()).position(|m| m.to.is_none() && m.e > 0.0)
+}
+
 /// Gives each layer of `program` the time to cool before the next, each pass with its material's
 /// `fields` (the last given standing for those past them), on a plate whose printable area is
 /// `area`, `[min, max]`.
@@ -62,7 +70,20 @@ pub fn cool(
     // Whether each layer is a turn of a spiral, and whether it goes on from the one before.
     let climbs: Vec<Climb> =
         program.layers().map(|l| l.first().map_or_else(Climb::default, |p| p.climb)).collect();
+    // The material each layer starts by pushing back, if it does.
+    let resumed: Vec<Option<usize>> =
+        program.layers().map(|l| l.first().filter(|p| push_back(p).is_some()).map(|p| p.material)).collect();
+    // How far the filament is pulled back, and how much more of it for a wait just over.
+    let (mut held, mut owed) = (0.0, 0.0);
     for (k, layer) in program.layers_mut().enumerate() {
+        held = layer.iter().fold(held, |h, pass| pulled(&pass.moves, h));
+        if owed > 0.0
+            && let Some(pass) = layer.first_mut()
+            && let Some(m) = push_back(pass).and_then(|i| pass.moves.get_mut(i))
+        {
+            m.e += owed;
+        }
+        owed = 0.0;
         let ends: Vec<Point> = layer
             .iter()
             .flat_map(|p| &p.moves)
@@ -121,7 +142,12 @@ pub fn cool(
             }
         }
         if slowest < goal && k + 1 < count && !runs_on {
-            wait_off(layer, &starts, &leaving, area, goal - slowest);
+            // A filament change pulls the filament back by itself.
+            let same = layer.last().map(|p| p.material);
+            if resumed.get(k + 1).is_some_and(|&next| next.is_some() && next == same) {
+                owed = (leaving.wait_retraction - held).max(0.0);
+            }
+            wait_off(layer, &starts, &leaving, area, goal - slowest, owed);
             at = layer.last().and_then(|pass| end(&pass.moves, None)).or(at);
         }
     }
@@ -130,14 +156,15 @@ pub fn cool(
 
 /// Ends `layer`, its passes entered from `starts`, with the nozzle `seconds` off its beads: up to
 /// its hop, over to the nearest point `CLEARANCE` from every bead within `area` (`park`), and
-/// there, still, with the last pass's parameters `p`. With nowhere on the plate that far off, it
-/// waits over the layer at its hop.
+/// there, still, with the last pass's parameters `p`, its filament pulled back by `pull` more
+/// before it leaves. With nowhere on the plate that far off, it waits over the layer at its hop.
 fn wait_off(
     layer: &mut [Pass],
     starts: &[Option<Point3>],
     p: &MotionParams,
     area: [[f64; 2]; 2],
     seconds: f64,
+    pull: f64,
 ) {
     let mut beads: Vec<Point> = Vec::new();
     let mut heading = [0.0, 0.0];
@@ -165,6 +192,9 @@ fn wait_off(
         bead: None,
         wait: 0.0,
     };
+    if pull > 0.0 {
+        pass.moves.push(Move { to: None, e: -pull, speed: p.retract_speed, ..go([0.0; 3]) });
+    }
     if let Some(stop) = stop {
         let z = stop[2].max(pass.highest() + p.z_hop);
         if stop[2] < z {

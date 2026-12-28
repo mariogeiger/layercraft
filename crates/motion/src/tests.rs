@@ -35,6 +35,7 @@ fn params() -> MotionParams {
         retract_speed: 30.0,
         deretract_speed: 30.0,
         retract_min_travel: 1.0,
+        wait_retraction: 0.0,
         seam_gap: 0.0,
         wipe_distance: 0.0,
         retract_before_wipe: 0.0,

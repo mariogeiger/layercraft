@@ -245,6 +245,10 @@ pub struct MotionParams {
     pub deretract_speed: f64,
     /// Travels shorter than this slide without retracting, unless they cross a laid bead.
     pub retract_min_travel: f64,
+    /// How far the filament stands pulled back while the nozzle waits off a layer, in mm, where
+    /// that is more than its last retraction left it.
+    #[serde(default)]
+    pub wait_retraction: f64,
     /// How far short of its start a loop stops, in mm.
     pub seam_gap: f64,
     /// How far back over the last bead the nozzle wipes while retracting, in mm (0: no wipe).
@@ -340,6 +344,7 @@ impl MotionParams {
             ("jerk", self.limits.jerk, unbounded),
             ("retraction", self.retract_length, unbounded),
             ("least travel retracted", self.retract_min_travel, unbounded),
+            ("retraction for a wait", self.wait_retraction, unbounded),
             ("seam gap", self.seam_gap, unbounded),
             ("wipe", self.wipe_distance, unbounded),
             ("share retracted before the wipe", self.retract_before_wipe, 1.0),

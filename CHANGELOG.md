@@ -2,6 +2,16 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.28.4
+
+### Fixed
+
+- A tip ends clean, without a tuft of strings. On a layer too short to cool, the nozzle waits beside
+  the part, up to 6 s on the last layers of a PETG lamp shade's tip, with its filament pulled back
+  0.4 mm, a travel's retraction: it oozed a string and laid it on the tip as it came back, 28 times
+  in the last 7 mm. It now waits with the filament pulled back 2 mm, as at a filament change, and
+  pushes it back once over the next bead's start (`wait_retraction`).
+
 ## 0.28.3
 
 ### Fixed

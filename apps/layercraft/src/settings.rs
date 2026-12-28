@@ -183,6 +183,7 @@ pub fn read(
             retract_speed: printer.retract_speed,
             deretract_speed: printer.deretract_speed,
             retract_min_travel: printer.retract_min_travel,
+            wait_retraction: printer.wait_retraction,
             seam_gap: q.seam_gap,
             wipe_distance: material.wipe_distance,
             retract_before_wipe: printer.retract_before_wipe,

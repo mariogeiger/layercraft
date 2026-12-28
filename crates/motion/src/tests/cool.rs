@@ -101,6 +101,48 @@ fn a_layer_too_short_at_its_floor_waits_off_the_part() {
 }
 
 #[test]
+fn a_waiting_nozzle_holds_its_filament_back_until_the_next_bead() {
+    // Two short layers, a wait between them, 2 mm pulled back for it where a travel pulls 0.4.
+    let mut p = params();
+    p.slow_down_layer_time = 4.0;
+    let before = compiled(&line(10.0), &p);
+    p.wait_retraction = 2.0;
+    let mut program = before.clone();
+    cool(&mut program, &[Field::uniform(p.clone())], PLATE).unwrap();
+    // How far the filament is pulled back at the wait, and at each bead.
+    let mut held = 0.0;
+    let (mut waiting, mut laying) = (Vec::new(), Vec::new());
+    for m in all(&program) {
+        match m.bead {
+            Some(_) => laying.push(held),
+            None => held -= m.e,
+        }
+        if m.wait > 0.0 {
+            waiting.push(held);
+        }
+    }
+    assert!(waiting.len() == 1 && (waiting[0] - 2.0).abs() < 1e-9, "{waiting:?}");
+    assert!(laying.len() == 2 && laying.iter().all(|h| h.abs() < 1e-9), "{laying:?}");
+    // Pulled over the bead's end before the nozzle goes off, pushed back over the next one's start.
+    let n = before.passes[0].moves.len();
+    let added = &program.passes[0].moves[n..];
+    assert!(added[0].to.is_none() && (added[0].e + 1.6).abs() < 1e-9, "{added:?}");
+    let next = &program.passes[1].moves;
+    let push = next.iter().position(|m| m.e > 0.0).unwrap();
+    assert!(next[push].to.is_none() && (next[push].e - 2.0).abs() < 1e-9, "{next:?}");
+    assert!(next[push + 1].bead.is_some(), "{next:?}");
+    // The next layer in another material: the change between them pulls the filament by itself.
+    let mut changed = before.clone();
+    changed.passes[1].material = 1;
+    let fields = [Field::uniform(p.clone()), Field::uniform(p)];
+    cool(&mut changed, &fields, PLATE).unwrap();
+    let pulls = |q: &Program| -> Vec<f64> {
+        all(q).iter().filter(|m| m.to.is_none()).map(|m| m.e).filter(|e| *e != 0.0).collect()
+    };
+    assert_eq!(pulls(&changed), pulls(&before));
+}
+
+#[test]
 fn a_layer_cools_on_its_hidden_beads_before_its_surface() {
     // 10 mm of outer wall and 10 mm of sparse infill at 100 mm/s: 0.2 s, to last 0.5 s. The
     // infill alone takes the 0.3 s more, at 25 mm/s; the wall keeps its 100 mm/s. To last 1.5 s,

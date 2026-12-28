@@ -40,6 +40,10 @@ pub struct Printer {
     pub deretract_speed: f64,
     /// The shortest travel that retracts.
     pub retract_min_travel: f64,
+    /// How far the filament stands pulled back while the nozzle waits for a layer to cool: as far
+    /// as at a filament change. Seconds long, a wait lets a nozzle under a travel's retraction ooze
+    /// a string, which it lays on the part as it comes back.
+    pub wait_retraction: f64,
     /// The share of a retraction done before the wipe, the rest during it.
     pub retract_before_wipe: f64,
     /// The hop over a travel, turned as a helix this wide: the smallest that breaks the string.
@@ -257,6 +261,7 @@ pub static X2D: Printer = Printer {
     retract_speed: 30.0,
     deretract_speed: 30.0,
     retract_min_travel: 1.0,
+    wait_retraction: 2.0,
     retract_before_wipe: 0.0,
     z_hop: 0.4,
     spiral_lift_radius: 1.2,
