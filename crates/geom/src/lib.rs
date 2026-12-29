@@ -26,6 +26,7 @@ mod ops;
 mod orient;
 mod relief;
 mod sets;
+mod vote;
 
 pub use axis::{Centreline, chordal_axis};
 pub use bands::{Banded, Bands, ON_EDGE_MM, crosses, height_range};

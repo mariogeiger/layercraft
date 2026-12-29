@@ -26,11 +26,18 @@ fn a_change_at_one_end_fades_toward_the_other() {
     // only as far as it reaches. Seeded with noise laid in the part's frame, which a wing at the
     // right end moves whole, the lines at the left end came out elsewhere, 0.45 mm off on average.
     let plain = &rolls_over(&bar(&[[140.0, 0.0], [140.0, 36.0]]), 30.0, 1)[0];
-    let wing = [[140.0, 0.0], [170.0, -30.0], [190.0, 0.0], [140.0, 36.0]];
-    let winged = &rolls_over(&bar(&wing), 30.0, 1)[0];
-    let (left, right) = (moved(plain, winged, 0.0, 30.0), moved(plain, winged, 90.0, 140.0));
-    assert!(left < 0.15, "{left} mm at the left end");
-    assert!(right > 2.0 * left, "{right} mm by the wing, {left} mm at the left end");
+    let ends: [&[Point]; 2] = [
+        &[[140.0, 0.0], [170.0, -30.0], [190.0, 0.0], [140.0, 36.0]],
+        // Longer, the bar's walls run as before: a breath as strong as a millionth laid from its
+        // middle reached the left end before the corners' rolls, and moved it by 0.4 mm.
+        &[[160.0, 0.0], [160.0, 36.0]],
+    ];
+    for end in ends {
+        let changed = &rolls_over(&bar(end), 30.0, 1)[0];
+        let (left, right) = (moved(plain, changed, 0.0, 40.0), moved(plain, changed, 90.0, 140.0));
+        assert!(left < 0.05, "{left} mm at the left end");
+        assert!(right > 5.0 * left, "{right} mm by the change, {left} mm at the left end");
+    }
 }
 
 #[test]

@@ -2,6 +2,19 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.31.0
+
+### Changed
+
+- A part's own frame, which sets the way of its full layers' lines, takes the way most of its walls
+  run, each wall voting with its length, rather than its axis of inertia, which every gram turns. A
+  wing at one end of a 140 mm bar turned the lines of all its top layers, end to end, by 6°; now
+  they stay. Walls that run no way more than half their length leave it to the inertia as before.
+- The breath that sets the infill going where no corner does is a million times fainter, just over
+  the arithmetic's rounding. Laid from the part's centre, it won over the corners' waves in the
+  middle of a long bar: lengthened at one end by 20 mm, the bar's infill moved by half a millimetre
+  30 mm from the other. Now it moves there by a hundredth. A disc is filled as before.
+
 ## 0.30.0
 
 ### Changed

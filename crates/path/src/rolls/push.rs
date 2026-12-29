@@ -10,14 +10,15 @@
 //!
 //! Where the walls say nothing, as in a disc, a breath in the solid's own frame settles it:
 //! `β·cos(q0·x)`, straight lines square to its first axis, even both ways, so the frame's own ways
-//! make no difference. It is too faint to matter wherever a corner's rolls arrive in time.
+//! make no difference. It is laid from the solid's centroid, which every far change moves, so it is
+//! as faint as can still be told from the arithmetic's rounding: a corner's rolls arrive first.
 
 use super::Nodes;
 use layercraft_geom::Point;
 
 /// How hard a wall's turn pushes the field, and the breath.
 const SIGMA: f64 = 0.1;
-const BREATH: f64 = 1e-6;
+const BREATH: f64 = 1e-12;
 /// How far a turn's push is laid, in `ρ`: to where it is fainter than the breath.
 const FAR: f64 = 6.0;
 

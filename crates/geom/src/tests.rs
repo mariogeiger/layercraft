@@ -994,3 +994,4 @@ fn an_offset_takes_work_in_line_with_its_facets() {
     let post: Region = vec![vec![round_contour([1.0, 2.0], 1024, |_| 1.0)]];
     assert!(offset(&post, -5.0).unwrap().is_empty());
 }
+mod vote;

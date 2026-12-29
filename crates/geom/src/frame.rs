@@ -1,13 +1,16 @@
 //! A part's own frame: the centroid of its areas and their own axes, which turn, move and
-//! mirror with the part. The first axis is the areas' own line (`Moments`): their axis of
-//! greatest spread or, where they spread alike every way, the first line of their edges, as a
-//! square's side. Of the lines and ways along them so left open, it is the one the areas skew
+//! mirror with the part. The first axis is the way most of the areas' boundary runs (`vote`):
+//! each wall counts for itself, so what is added far away turns it only by outweighing the rest.
+//! Where no way has the majority, it is the areas' own line (`Moments`): their axis of greatest
+//! spread or, where they spread alike every way, the first line of their edges, as a triangle's
+//! side. Of the lines and ways along them so left open, it is the one the areas skew
 //! the most toward (their third moment along it greatest); the second axis is the quarter turn
 //! from it, either way, that they skew more toward, so a mirrored part has a mirrored frame.
 //! Areas with no line of their own, as a disc, keep the plate's axes, between whose ways skew
 //! alone decides.
 
-use crate::{GeomError, Moments, Point, Polyline, Region, hatch, phase_through};
+use crate::vote::majority;
+use crate::{GeomError, Moments, Point, Polyline, Region, edges, hatch, phase_through};
 
 /// The frame: where its origin lies on the plate, and its two axes, unit vectors a quarter turn
 /// apart.
@@ -35,10 +38,12 @@ impl Frame {
             let first = areas.flat_map(|(r, _)| r.iter().flatten().flatten()).next().copied();
             return Frame { origin: first.unwrap_or([0.0, 0.0]), ..Frame::default() };
         };
-        let lines: Vec<[f64; 2]> = match moments.axes {
-            Some(axes) => axes.lines().collect(),
-            None => vec![[1.0, 0.0]],
-        };
+        let mut lines = majority(areas.flat_map(|(region, w)| {
+            region.iter().flatten().flat_map(move |c| edges(c).map(move |(a, b)| (a, b, w)))
+        }));
+        if lines.is_empty() {
+            lines = moments.axes.map_or(vec![[1.0, 0.0]], |axes| axes.lines().collect());
+        }
         let ways = lines.into_iter().flat_map(|u| [u, [-u[0], -u[1]]]);
         let axis = moments.most_skewed(ways).unwrap_or([1.0, 0.0]);
         let (left, right) = ([-axis[1], axis[0]], [axis[1], -axis[0]]);
