@@ -111,8 +111,10 @@ seam, no lift and no stop from its foot to its level rim.
 
 **Infill that grows like convection rolls.** Sparse infill is the zero set of a Swift–Hohenberg
 field relaxed over each layer's sparse area. Its lines run wall to wall, one line spacing apart.
-Each layer's field starts from the one below, so its lines rest on those below, and every five
-layers they lean the other way. `--infill lines` lays straight lines instead.
+They spread from the walls' corners, by one local law and no chance: what is near a place shapes
+its lines, and a change far off fades on its way there. Each layer's field starts from the one
+below, so its lines rest on those below, and every five layers they lean the other way.
+`--infill lines` lays straight lines instead.
 
 Only the infill of a block is shown here, a colour per layer: the rolls stand in stacked walls.
 

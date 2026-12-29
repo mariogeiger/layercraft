@@ -4,9 +4,10 @@
 //! (`walls`): struts, welded at both ends, that bend round only where the area does, with no
 //! loose end inside. Each layer's field starts from the one below and is pulled toward it, so its
 //! lines rest on the lines below; the tilt changes way every `ply` of height, and each way's field
-//! goes on from the last layer it lay on, two plies down. The first field starts from a hash of
-//! its grid's nodes, the grid lying in the solid's own frame (`frame`), so a part turned and moved
-//! gets the same lines, turned and moved. The lines are the field's zeros (`contour`), cut to the
+//! goes on from the last layer it lay on, two plies down. The first field starts from nothing: the
+//! walls set it going, where they turn (`push`), so what is near a place shapes its lines and
+//! nothing is left to chance. The grid lies in the solid's own frame (`frame`), so a part turned
+//! and moved gets the same lines, turned and moved. The lines are the field's zeros (`contour`), cut to the
 //! area. Each solid of the print has rolls of its own for each set of parameters asking for them,
 //! over its own sparse areas and in its own frame (`SolidRolls`), relaxed once a layer over its
 //! areas of all the layer's passes: a part's lines do not change with what else stands on the
@@ -14,6 +15,7 @@
 
 mod contour;
 mod field;
+mod push;
 mod walls;
 
 use crate::PathParams;
@@ -28,7 +30,7 @@ use walls::Walls;
 const NODES_PER_WAVE: f64 = 12.0;
 /// The most nodes a grid holds: a part too large for its rolls keeps straight lines.
 const MOST_NODES: usize = 1 << 22;
-/// The steps from the seed, on the layer below, and from the same way's field two plies down.
+/// The steps from nothing, on the layer below, and from the same way's field two plies down.
 const FIRST_STEPS: usize = 600;
 const STEPS: usize = 25;
 const PLY_STEPS: usize = 100;
@@ -70,16 +72,6 @@ fn smooth(n: usize) -> usize {
         m == 1
     };
     (n.max(1)..).find(|&m| five_smooth(m)).unwrap_or(n)
-}
-
-/// A value in `[−½, ½)` from a node's indices from the frame's origin: splitmix64.
-fn hash(i: i64, j: i64) -> f64 {
-    let mut z =
-        (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (j as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^= z >> 31;
-    (z >> 11) as f64 / (1u64 << 53) as f64 - 0.5
 }
 
 /// One way of the tilt's field, as it lay on its last layer: its values, and where it was free.
@@ -137,17 +129,6 @@ impl Rolls {
         })
     }
 
-    /// The field's first values: a hash of each node's indices from the frame's origin, faint.
-    fn seed(&self) -> Vec<f64> {
-        let (i0, j0) = (
-            (self.nodes.origin[0] / self.nodes.h).round() as i64,
-            (self.nodes.origin[1] / self.nodes.h).round() as i64,
-        );
-        (0..self.nodes.len())
-            .map(|n| 0.1 * hash(i0 + (n % self.nodes.nx) as i64, j0 + (n / self.nodes.nx) as i64))
-            .collect()
-    }
-
     /// The lines of the sparse `area` of layer `index`, whose plane lies at `top`, rolls `spacing`
     /// apart: the layer's field relaxed, its zeros cut to the area. Layers come in order.
     fn lines(
@@ -167,6 +148,7 @@ impl Rolls {
         let tilt = if way == 0 { self.tilt } else { -self.tilt };
         let wave = 2.0 * spacing;
         let walls = Walls::new(&self.nodes, &contours, wave / 4.0, wave / 4.0, HOLD, tilt);
+        let push = push::push(&self.nodes, &contours, wave, wave / 4.0);
         let last = self.plies.get_mut(way).and_then(Option::take);
         let (mut u, below, steps) = match last {
             Some(ply) if ply.layer + 1 == index => {
@@ -174,10 +156,10 @@ impl Rolls {
                 (ply.u, Some(below), STEPS)
             }
             Some(ply) => (ply.u, None, PLY_STEPS),
-            None => (self.seed(), None, FIRST_STEPS),
+            None => (vec![0.0; self.nodes.len()], None, FIRST_STEPS),
         };
         let pull = below.as_ref().map(|(u, live)| (u.as_slice(), live.as_slice()));
-        self.flow.relax(&mut u, &walls, std::f64::consts::PI / spacing, steps, pull);
+        self.flow.relax(&mut u, &walls, &push, std::f64::consts::PI / spacing, steps, pull);
         let live = walls.live();
         let curves: Vec<Polyline> = contour::zeros(&self.nodes, &u, &live)
             .into_iter()

@@ -1,13 +1,14 @@
 //! The rolls' field and its flow down its energy, on a periodic grid `h` apart. In lengths of the
 //! rolls' own scale, `1/q0`, the energy is
 //!
-//! `E = Σ h² [½((1 + Δ)u)² − ε/2·u² + ¼u⁴ + κ/2·w·(m·Du)² + μ/2·χ·(u − u↓)² + ½·M·u²]`,
+//! `E = Σ h² [½((1 + Δ)u)² − ε/2·u² + ¼u⁴ + κ/2·w·(m·Du)² + μ/2·χ·(u − u↓)² + ½·M·u² − f·u]`,
 //!
 //! Swift–Hohenberg's: rolls a wavelength `2π/q0` wide, `Δ` exact in Fourier space; the anchoring
 //! by the walls, `D` the central difference, whose adjoint is `−D`; the pull of the layer below
-//! where it lay (`χ`); the damping beyond the walls (`M`). Each step is semi-implicit: the
-//! linear operator exactly, with as much of the anchoring's own `−κ·D·D` as it may reach, the
-//! rest and the cube explicitly, the pull and the damping pointwise and implicitly.
+//! where it lay (`χ`); the damping beyond the walls (`M`); the push of their turns (`f`, `push`).
+//! Each step is semi-implicit: the linear operator exactly, with as much of the anchoring's own
+//! `−κ·D·D` as it may reach, the rest, the cube and the push explicitly, the pull and the damping
+//! pointwise and implicitly.
 
 use super::Nodes;
 use super::walls::Walls;
@@ -131,12 +132,13 @@ impl Flow {
         }
     }
 
-    /// Steps `u` `steps` times down the energy of rolls `q0` held by `walls`, and pulled toward
-    /// the field below, `(u↓, χ)`, where it lay.
+    /// Steps `u` `steps` times down the energy of rolls `q0` held by `walls`, driven by `push`,
+    /// and pulled toward the field below, `(u↓, χ)`, where it lay.
     pub fn relax(
         &mut self,
         u: &mut [f64],
         walls: &Walls,
+        push: &[f64],
         q0: f64,
         steps: usize,
         below: Option<(&[f64], &[bool])>,
@@ -173,7 +175,7 @@ impl Flow {
             for (k, v) in u.iter_mut().enumerate() {
                 let get = |a: &[f64]| a.get(k).copied().unwrap_or(0.0);
                 let explicit = get(&dfx) + get(&dfy) - get(&dux) - get(&duy);
-                *v += DT * (anchor * explicit - *v * *v * *v);
+                *v += DT * (anchor * explicit - *v * *v * *v + get(push));
             }
             self.solve(u, &denominator);
             for (k, v) in u.iter_mut().enumerate() {

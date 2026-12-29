@@ -2,6 +2,25 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.29.0
+
+### Changed
+
+- Sparse infill grows from the walls, and nothing in it is left to chance. The rolls' field starts
+  from nothing, pushed where a wall's normal turns: every corner sends a wave along its walls, so
+  what is near a place shapes its lines and what is far hardly does. It started from noise laid in
+  the part's own frame, which any change to the part moves whole: a wing added at one end of a
+  140 mm bar moved the lines at the other by 0.8 mm on average, as much as unrelated lines lie
+  apart, and by 0.08 mm now. Where the walls say nothing, as in a disc, a breath a hundred thousand
+  times fainter settles it, straight lines square to the part's first axis. The owner asked for
+  local laws, as physics has them, and chaos rather than chance (2026-12-29).
+
+### Fixed
+
+- A narrow area that begins above the first layers gets lines as far apart as any other. The noise
+  lay on the first layer only, so under the petals of a wall lamp each new area was filled nearly
+  solid for about seven layers, up to three times the infill asked for.
+
 ## 0.28.6
 
 ### Added
