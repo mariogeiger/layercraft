@@ -26,7 +26,7 @@ const ENVELOPE: Envelope = Envelope {
 const FILAMENTS: [Filament; 1] = [Filament { diameter: 1.75, max_volumetric_speed: 20.0 }];
 
 fn mv(to: [f64; 3], e: f64, speed: f64) -> Move {
-    let bead = (e > 0.0).then_some(Bead { role: Role::OUTER_WALL, width: 0.42 });
+    let bead = (e > 0.0).then_some(Bead { role: Role::OUTER_WALL, width: 0.42, climbs: false });
     Move { to: Some(to), arc: None, e, speed, accel: 1000.0, fan: 0.0, bead, wait: 0.0 }
 }
 
@@ -374,4 +374,31 @@ fn a_spiral_climbs_through_its_layer_and_no_lower() {
     let level = verify(&climbing(0.3, Climb::Level), &ENVELOPE, &FILAMENTS);
     assert!(level.iter().any(|v| v.reason.starts_with("extrusion at z")), "{level:?}");
     assert!(!verify(&climbing(0.12, Climb::RunsOn), &ENVELOPE, &FILAMENTS).is_empty());
+}
+
+#[test]
+fn a_melting_seam_climbs_through_a_level_layer_clear_of_its_beads() {
+    // Beside a bead of its own layer, `apart` mm off, a bead that says it climbs from low on it.
+    let beside = |apart: f64| {
+        let mut program = climbing(0.3, Climb::Level);
+        let turn = program.passes.last_mut().unwrap();
+        for m in &mut turn.moves {
+            m.bead.as_mut().unwrap().climbs = true;
+        }
+        let (a, b) = ([30.0, 40.0], [35.0, 40.0]);
+        let climb = turn.moves.first().unwrap().clone();
+        let up = |to: [f64; 3], e: f64| Move { to: Some(to), e, ..climb.clone() };
+        turn.moves = vec![
+            mv([a[0], a[1], 1.0], 0.0, 15.0),
+            mv([a[0], a[1], 0.4], 0.0, 15.0),
+            mv([b[0], b[1], 0.4], 0.1, 50.0),
+            mv([b[0], b[1] + apart, 1.0], 0.0, 15.0),
+            mv([b[0], b[1] + apart, 0.22], 0.0, 15.0),
+            up([a[0], a[1] + apart, 0.4], 0.1),
+        ];
+        verify(&program, &ENVELOPE, &FILAMENTS)
+    };
+    assert_eq!(beside(0.8), vec![]);
+    let ploughs = beside(0.35);
+    assert!(ploughs.iter().any(|v| v.reason.contains("irons its own layer")), "{ploughs:?}");
 }

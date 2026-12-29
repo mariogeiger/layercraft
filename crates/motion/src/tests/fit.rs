@@ -92,7 +92,7 @@ fn beads_are_written_as_the_fewest_lines_and_arcs_within_the_resolution() {
 
 #[test]
 fn chords_of_a_helix_climbing_evenly_are_one_arc_and_of_a_vast_circle_lines() {
-    let bead = Some(Bead { role: Role::OUTER_WALL, width: 0.4 });
+    let bead = Some(Bead { role: Role::OUTER_WALL, width: 0.4, climbs: false });
     let chain = |points: Vec<[f64; 3]>| {
         let mut moves = vec![travel(points[0], 300.0)];
         moves.extend(points.windows(2).map(|w| {

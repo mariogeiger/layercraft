@@ -27,6 +27,7 @@ const PATHS: PathParams = PathParams {
     sparse_pattern: SparsePattern::Lines,
     support: SupportLines { width: 0.4, interface_gap: 0.4 },
     least_turn: 80.0,
+    melt: Melt { length: 0.0, clear: 0.7 },
 };
 
 fn region_params() -> RegionParams {
@@ -845,6 +846,7 @@ fn placed(part: &[Point], angle: f64, mirror: bool, shift: Point) -> (impl Fn(Po
 mod directions;
 mod order;
 mod push;
+mod scarf;
 mod seams;
 mod spiral;
 mod supports;

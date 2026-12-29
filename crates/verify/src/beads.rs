@@ -45,6 +45,7 @@ struct Piece {
 }
 
 /// What a nozzle may come into, and how far.
+#[derive(Clone, Copy)]
 pub struct Allowed<'a> {
     pub head: &'a Toolhead,
     /// The layer it prints, and how far below its top the tip may pass, written off it.

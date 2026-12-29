@@ -438,7 +438,7 @@ pub fn compile(paths: &Paths, fields: &[Field<MotionParams>]) -> Result<Program,
             s.accel = if layer.index == 0 { p.first_layer_accel } else { role_motion(&p, path.role).accel };
             let speed = bead_speed(&p, path, layer);
             let per_mm3 = p.flow_ratio * role_motion(&p, path.role).flow / disc_area(p.filament_diameter);
-            let mut bead = Bead { role: path.role, width: path.width };
+            let mut bead = Bead { role: path.role, width: path.width, climbs: false };
             // The bead at the `i`th point: a loop's first again once round.
             let station = |i: usize| path.stations.get(i % path.points.len().max(1)).copied();
             for (i, w) in points.windows(2).enumerate() {
@@ -462,6 +462,8 @@ pub fn compile(paths: &Paths, fields: &[Field<MotionParams>]) -> Result<Program,
                             if (there.width - bead.width).abs() > p.resolution {
                                 bead.width = there.width;
                             }
+                            // On a spiral every bead climbs, which its pass says.
+                            bead.climbs = layer.climb.is_level() && here.drop.max(there.drop) > 0.0;
                             (changing_section(layer.height, (here, slab.0), (there, slab.1)), there.drop)
                         }
                         None => (mean_section(path, layer.height, slab.0, slab.1), 0.0),

@@ -169,8 +169,8 @@ fn check(m: &Move, from: Option<[f64; 3]>, on: &On, beads: &Beads) -> Option<Str
             // On a flat layer, at its height; on a bent one, within a quarter of the layer's
             // thickness of its top, short of the layer below by far.
             let stray = if relief.is_zero() { SLACK } else { pass.height / 4.0 };
-            // A spiral's turn climbs through its layer.
-            let climb = if pass.climb.is_level() { 0.0 } else { pass.height };
+            // A spiral's turn climbs through its layer, and so does a loop where its seam melts.
+            let climb = if climbs(pass, m) { pass.height } else { 0.0 };
             let off = |p: [f64; 3]| !(-stray - climb..=stray).contains(&(p[2] - on(p)));
             if off(to) || off(half) {
                 return Some(format!("extrusion at z = {} on the layer whose top is at {}", to[2], on(to)));
@@ -186,6 +186,11 @@ fn check(m: &Move, from: Option<[f64; 3]>, on: &On, beads: &Beads) -> Option<Str
         return Some("a wipe that does not move pulls filament in place".into());
     }
     None
+}
+
+/// Whether the move of `pass` lays a bead on its way up through the layer.
+fn climbs(pass: &Pass, m: &Move) -> bool {
+    !pass.climb.is_level() || m.bead.is_some_and(|bead| bead.climbs)
 }
 
 /// Every unsafe move of the program, each pass's held to its material's `filaments`; empty when
@@ -247,8 +252,7 @@ pub fn verify(program: &Program, envelope: &Envelope, filaments: &[Filament]) ->
             head: &envelope.toolhead,
             layer: pass.index,
             lift,
-            // A spiral passes over no bead of its own turn.
-            ironing: if pass.climb.is_level() { envelope.ironing.max(0.0) } else { WRITTEN },
+            ironing: envelope.ironing.max(0.0),
             written: WRITTEN,
         };
         let z = pass.z;
@@ -272,6 +276,8 @@ pub fn verify(program: &Program, envelope: &Envelope, filaments: &[Filament]) ->
                 && let Some(to) = m.to
                 && to.iter().all(|v| v.is_finite())
             {
+                // On its way up through the layer the nozzle passes over none of the layer's beads.
+                let allowed = if climbs(pass, m) { Allowed { ironing: WRITTEN, ..allowed } } else { allowed };
                 if let Some((depth, own)) = intrusion(&beads, &allowed, m, from) {
                     let what = if own {
                         format!(

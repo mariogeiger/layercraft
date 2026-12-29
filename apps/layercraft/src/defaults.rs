@@ -147,6 +147,8 @@ pub struct Quality {
     pub arc_fitting: bool,
     /// The gap a loop leaves at its seam.
     pub seam_gap: f64,
+    /// How long the wedges are that a smooth loop melts its seam in.
+    pub melted_seam: f64,
     pub supports: SupportParams,
     pub support_lines: SupportLines,
     pub motion: Motion,
@@ -304,6 +306,8 @@ const STANDARD: Quality = Quality {
     resolution: 0.012,
     arc_fitting: true,
     seam_gap: 0.06,
+    // A hundred times the height it climbs.
+    melted_seam: 20.0,
     // A strand held at both ends bridges any length, slowly (`motion.bridge`).
     supports: SupportParams {
         max_bridge: None,

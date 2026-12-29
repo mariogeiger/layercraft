@@ -9,7 +9,7 @@ use crate::defaults::{
 };
 use layercraft_geom::bead_spacing;
 use layercraft_motion::{Heat, Limits, MotionParams, Templates};
-use layercraft_path::{Crossing, PathParams, SparsePattern};
+use layercraft_path::{Crossing, Melt, PathParams, SparsePattern};
 use layercraft_region::RegionParams;
 use layercraft_section::{Foliation, Layering};
 use layercraft_template::{Scope, Value, render_number};
@@ -161,6 +161,7 @@ pub fn read(
             sparse_pattern: rolls(q.layer_height),
             support: q.support_lines.clone(),
             least_turn: cooling.min_speed * cooling.layer_time,
+            melt: Melt { length: q.melted_seam, clear: (shape.face_diameter + widest) / 2.0 },
         },
         motion: MotionParams {
             filament_diameter: material.diameter,

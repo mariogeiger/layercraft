@@ -45,7 +45,7 @@ fn body(text: &str) -> Vec<&str> {
 
 #[test]
 fn moves_name_only_what_changes() {
-    let wall = Bead { role: Role::OUTER_WALL, width: 0.42 };
+    let wall = Bead { role: Role::OUTER_WALL, width: 0.42, climbs: false };
     let moves = vec![
         mv(Some([10.0, 20.0, 0.6]), None, 0.0, 500.0, None),
         mv(Some([10.0, 20.0, 0.2]), None, 0.0, 500.0, None),
@@ -95,7 +95,7 @@ fn moves_name_only_what_changes() {
 
 #[test]
 fn arcs_are_written_about_their_centre_and_moves_of_nothing_vanish() {
-    let wall = Bead { role: Role::OUTER_WALL, width: 0.42 };
+    let wall = Bead { role: Role::OUTER_WALL, width: 0.42, climbs: false };
     let turn = |centre: [f64; 2], turn: f64| Some(Arc { centre, turn });
     let full = std::f64::consts::TAU;
     let first = vec![
@@ -169,8 +169,8 @@ fn arcs_are_written_about_their_centre_and_moves_of_nothing_vanish() {
 
 #[test]
 fn what_is_written_reads_back() {
-    let wall = Bead { role: Role::OUTER_WALL, width: 0.42 };
-    let top = Bead { role: Role::TOP_SURFACE, width: 0.4 };
+    let wall = Bead { role: Role::OUTER_WALL, width: 0.42, climbs: false };
+    let top = Bead { role: Role::TOP_SURFACE, width: 0.4, climbs: false };
     let tau = std::f64::consts::TAU;
     let first = vec![
         mv(None, None, -0.4, 30.0, None),
@@ -275,7 +275,7 @@ fn unknown_commands_and_features_are_errors() {
 
 #[test]
 fn filament_too_fine_to_write_is_carried_not_lost() {
-    let wall = Bead { role: Role::OUTER_WALL, width: 0.42 };
+    let wall = Bead { role: Role::OUTER_WALL, width: 0.42, climbs: false };
     // A thousand beads 0.0003 mm long, each pushing less than the fifth decimal.
     let mut moves = vec![mv(Some([10.0, 20.0, 0.2]), None, 0.0, 500.0, None)];
     moves.extend(
@@ -367,7 +367,7 @@ G1 Z50
 
 #[test]
 fn a_layer_in_several_passes_is_announced_once_and_its_filaments_listed() {
-    let wall = Bead { role: Role::OUTER_WALL, width: 0.42 };
+    let wall = Bead { role: Role::OUTER_WALL, width: 0.42, climbs: false };
     let pass = |index: usize, material: usize, e: f64| Pass {
         index,
         z: 0.2 * (index + 1) as f64,
@@ -398,7 +398,7 @@ fn a_layer_in_several_passes_is_announced_once_and_its_filaments_listed() {
 
 #[test]
 fn a_filament_change_read_back_starts_a_pass_of_the_filament_it_loads() {
-    let wall = Bead { role: Role::OUTER_WALL, width: 0.42 };
+    let wall = Bead { role: Role::OUTER_WALL, width: 0.42, climbs: false };
     let pass = |index: usize, material: usize| Pass {
         index,
         z: 0.25 * (index + 1) as f64,
@@ -443,7 +443,7 @@ fn a_filament_change_read_back_starts_a_pass_of_the_filament_it_loads() {
 fn a_spiral_goes_on_with_an_arc_over_its_layer_change() {
     // Half a turn on each layer, the second from where the first ends: written as an arc, though
     // elsewhere the machine's G-code between two passes leaves the nozzle anywhere.
-    let wall = Bead { role: Role::OUTER_WALL, width: 0.45 };
+    let wall = Bead { role: Role::OUTER_WALL, width: 0.45, climbs: false };
     let half = |to: [f64; 3]| {
         let turn = std::f64::consts::PI;
         mv(Some(to), Some(Arc { centre: [100.0, 100.0], turn }), 1.0, 50.0, Some(wall))

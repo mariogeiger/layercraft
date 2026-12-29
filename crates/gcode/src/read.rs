@@ -290,7 +290,7 @@ pub fn read(text: &str) -> Result<Program, ReadError> {
             let role =
                 Role::from_name(name).ok_or_else(|| err(line, format!("an unknown feature `{name}`")))?;
             let width = width.ok_or_else(|| err(line, "an extrusion before any line width".into()))?;
-            Some(Bead { role, width })
+            Some(Bead { role, width, climbs: false })
         } else {
             None
         };

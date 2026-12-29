@@ -2,6 +2,20 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.30.0
+
+### Changed
+
+- Seams melt away. A loop that starts where the wall is as smooth as anywhere has no corner to hide
+  its seam in: its first 20 mm now grow from nothing to a whole bead, the nozzle climbing with them,
+  and its end thins to nothing over them, so that the two lay one bead together and nothing starts or
+  stops. Such a loop is laid before the walls beside it, which the nozzle, starting low, would
+  plough. A loop keeps its seam in a corner, under 40 mm long, on the bed, on or over a bent layer,
+  where it hangs past its middle, and where another bead lies too close. The owner found the seam of
+  a round rosette "very visible"; it takes as much plastic as before, and a minute more in thirty.
+- A program's beads say when the nozzle lays them on its way up through the layer (`climbs`), and
+  `verify` lets those alone be laid under their layer's top, where no bead of the layer is touched.
+
 ## 0.29.0
 
 ### Changed

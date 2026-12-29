@@ -35,6 +35,16 @@ impl Laid {
         self.segments.insert(a[1].min(b[1]), a[1].max(b[1]), (a, b));
     }
 
+    /// The nozzle leaves for somewhere unknown, as at the end of a pass.
+    pub fn lift(&mut self) {
+        self.end = None;
+    }
+
+    /// The beads' segments that may lie within `reach` of `one`.
+    pub fn near(&self, (a, b): Segment, reach: f64) -> impl Iterator<Item = Segment> {
+        self.segments.between(a[1].min(b[1]) - reach, a[1].max(b[1]) + reach).copied()
+    }
+
     /// Lays `path`: marks it when the move to it from the last bead laid crosses a bead, then
     /// files it.
     pub fn lay(&mut self, path: &mut Path) {

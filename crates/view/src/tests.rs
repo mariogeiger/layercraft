@@ -276,7 +276,7 @@ fn the_program_lays_beads_turns_helices_and_keeps_time() {
         bead,
         wait: 0.0,
     };
-    let wall = Bead { role: Role::OUTER_WALL, width: 0.42 };
+    let wall = Bead { role: Role::OUTER_WALL, width: 0.42, climbs: false };
     let helix = Arc { centre: [10.0, -3.0], turn: std::f64::consts::TAU };
     let moves = vec![
         mv([0.0, 0.0, 0.2], None, 0.0, 100.0, None),
@@ -331,7 +331,7 @@ fn the_program_lays_beads_turns_helices_and_keeps_time() {
 
 #[test]
 fn the_thumbnail_shades_a_layer_alike_in_all_its_passes() {
-    let wall = Bead { role: Role::OUTER_WALL, width: 0.42 };
+    let wall = Bead { role: Role::OUTER_WALL, width: 0.42, climbs: false };
     let pass = |index: usize, material: usize, y: f64| Pass {
         index,
         z: 0.2 * (index + 1) as f64,

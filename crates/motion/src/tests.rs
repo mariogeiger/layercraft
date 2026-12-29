@@ -458,7 +458,7 @@ fn an_edited_program_is_summarised_from_its_moves() {
 
 #[test]
 fn moves_are_held_to_what_the_hot_end_melts_and_the_z_axis_moves() {
-    let bead = Some(Bead { role: Role::SOLID, width: 0.4 });
+    let bead = Some(Bead { role: Role::SOLID, width: 0.4, climbs: false });
     let filament = Filament { diameter: 1.75, max_volumetric_speed: 24.0 };
     // 1 mm pushing 1 mm of 1.75 mm filament, 2.405 mm³, asks 240 mm³/s at 100 mm/s: held to 24 mm³/s.
     // A travel down 3 mm over 4 across, 5 long, at 300 mm/s drives Z at 180 mm/s: held to 20.

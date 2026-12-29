@@ -74,7 +74,7 @@ fn a_layer_in_two_passes_cools_as_one() {
     // Layer 0 in two materials, a 10 mm bead each at 100 mm/s, 0.2 s in all; then a layer on it.
     let bead = |y: f64| Move {
         e: 0.1,
-        bead: Some(Bead { role: Role::SPARSE, width: 0.4 }),
+        bead: Some(Bead { role: Role::SPARSE, width: 0.4, climbs: false }),
         ..travel([20.0, y, 0.2], 100.0)
     };
     let pass = |index: usize, material: usize, y: f64| Pass {

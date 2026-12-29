@@ -105,8 +105,14 @@ fn by_direction(lines: Vec<Path>, at: Point) -> Vec<Vec<Path>> {
 
 /// The pass's beads in printing order, each marked when the move to it crosses a bead laid before
 /// it: one of these, or one of `earlier`, laid at this height by the passes before. Each tour
-/// keeps its moves off the beads laid before it where it can.
-pub fn sequence(islands: Vec<Island>, at: &mut Point, earlier: &[Segment]) -> Vec<Path> {
+/// keeps its moves off the beads laid before it where it can. Of a nest, the loops that
+/// `comes_first` says are laid before the others.
+pub fn sequence(
+    islands: Vec<Island>,
+    at: &mut Point,
+    earlier: &[Segment],
+    comes_first: &dyn Fn(&Path) -> bool,
+) -> Vec<Path> {
     let beads = || islands.iter().flat_map(Island::beads);
     let ends = earlier.iter().flat_map(|(a, b)| [a[1], b[1]]);
     let (low, high) = height_range(ends.chain(beads().flat_map(|p| p.points.iter().map(|q| q[1]))));
@@ -122,7 +128,7 @@ pub fn sequence(islands: Vec<Island>, at: &mut Point, earlier: &[Segment]) -> Ve
     while let Some(island) = islands.next() {
         let Island { walls, gaps, fills, .. } = island;
         for nest in round(nests(walls), Nest::start, *at, &open) {
-            for wall in nest.walls {
+            for wall in nest.laid_first(comes_first) {
                 lay(wall, Order::Tour, at, None, &mut laid, &mut out);
             }
         }

@@ -24,7 +24,7 @@ fn tower(n: usize, speed: f64, wait: f64) -> Program {
     let passes = (0..n)
         .map(|index| {
             let z = 0.2 * (index + 1) as f64;
-            let bead = Bead { role: Role::OUTER_WALL, width: 0.4 };
+            let bead = Bead { role: Role::OUTER_WALL, width: 0.4, climbs: false };
             Pass {
                 index,
                 z,

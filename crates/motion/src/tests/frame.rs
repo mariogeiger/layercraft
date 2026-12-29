@@ -22,7 +22,7 @@ fn passes_of_other_materials_change_the_filament_between_them() {
     };
     let bead = |x: f64| Move {
         e: 0.1,
-        bead: Some(Bead { role: Role::OUTER_WALL, width: 0.4 }),
+        bead: Some(Bead { role: Role::OUTER_WALL, width: 0.4, climbs: false }),
         ..travel([x, 0.0, 0.2], 50.0)
     };
     let pass = |index: usize, material: usize, x: f64| Pass {

@@ -5,7 +5,7 @@ use super::*;
 
 #[test]
 fn programs_merge_layer_by_layer_nearest_first_with_their_filament_as_they_left_it() {
-    let bead = Some(Bead { role: Role::SOLID, width: 0.4 });
+    let bead = Some(Bead { role: Role::SOLID, width: 0.4, climbs: false });
     // Over, down, push back what the layer below pulled, a bead, pull.
     let piece = |x: f64, pull: f64, first: bool| {
         vec![

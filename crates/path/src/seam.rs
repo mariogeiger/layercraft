@@ -87,6 +87,12 @@ fn depth(loop_: &[Point], k: usize, width: f64) -> f64 {
 /// does the chord its depth is taken from, and two depths are compared: `4√2` steps, under ten.
 const ROUNDING_MM: f64 = 10.0 * GRID_MM;
 
+/// Whether the loop turns, where it starts, sharper than the printer can tell from a curve, to
+/// either side.
+pub(crate) fn starts_at_a_corner(loop_: &[Point], width: f64, resolution: f64) -> bool {
+    depth(loop_, 0, width).abs() > resolution
+}
+
 /// The concave corners of a loop with material on its left, as vertex indices.
 ///
 /// A vertex is concave when the loop, within its own bead width `width` of it, strays from its

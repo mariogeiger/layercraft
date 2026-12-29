@@ -1,6 +1,6 @@
 //! The loops of an island's walls, in nests: the loops whose beads touch one another from wall to
 //! wall, as a hole's loops, one round the other. A loop leans on the loops one wall further in,
-//! so it is laid after those it touches; between nests nothing holds, and each is laid whole
+//! so it is laid after those it touches, unless it needs none of them; between nests nothing holds, and each is laid whole
 //! before the nozzle goes on to the next.
 
 use crate::Path;
@@ -17,6 +17,17 @@ impl Nest {
     pub fn start(&self) -> Point {
         let outermost = self.walls.iter().rev().flatten().next();
         outermost.and_then(|p| p.points.first()).copied().unwrap_or([0.0, 0.0])
+    }
+
+    /// The nest's walls in the order they are laid: the loops that `comes_first` says, which lean
+    /// on no other, then the rest, the innermost first.
+    pub fn laid_first(self, comes_first: &dyn Fn(&Path) -> bool) -> Vec<Vec<Path>> {
+        let (first, rest): (Vec<_>, Vec<_>) = self
+            .walls
+            .into_iter()
+            .map(|wall| wall.into_iter().partition::<Vec<Path>, _>(|path| comes_first(path)))
+            .unzip();
+        first.into_iter().chain(rest).collect()
     }
 }
 

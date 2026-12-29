@@ -10,7 +10,7 @@
 //! running from wall to wall and resting on those below. Bridges are strands one nozzle wide: side
 //! by side over air, where they hang; over sparse infill, where they rest, spaced to fill their
 //! layer exactly. Each island is printed whole (`island`), its walls hole by hole, each from the
-//! inside out (`nest`), then its infill, and islands follow the shortest way round; the beads of
+//! inside out (`nest`), but for a smooth loop laid first to melt its seam (`scarf`), then its infill, and islands follow the shortest way round; the beads of
 //! each kind follow the tour that crosses laid beads least often, then travels least, the lines of
 //! a `monotone` face are laid in sweeps instead, each against the one before (`order`). A move
 //! that crosses a bead already laid at its height is marked (`crossing`). The first layer's beads
@@ -30,6 +30,7 @@ mod order;
 mod overhang;
 mod role;
 mod rolls;
+mod scarf;
 mod seam;
 mod slender;
 mod solids;
@@ -38,6 +39,7 @@ mod supports;
 mod tour;
 
 pub use role::{Face, Kind, Rest, Role};
+pub use scarf::Melt;
 
 use layercraft_geom::{Carrier, GeomError, Point, Region, Warp, union};
 use layercraft_region::{RegionPass, Regions};
@@ -221,6 +223,9 @@ pub struct PathParams {
     /// a layer cools.
     #[serde(default)]
     pub least_turn: f64,
+    /// How the seams of smooth loops melt away.
+    #[serde(default)]
+    pub melt: Melt,
 }
 
 /// The supports' lines: `width` wide, the interface's `interface_gap` farther apart than beads
@@ -300,6 +305,9 @@ pub(crate) fn check(p: &PathParams) -> Result<(), PathError> {
     if !(p.least_turn.is_finite() && p.least_turn >= 0.0) {
         return Err(PathError::BadParams("a spiral's least turn must be finite and not negative".into()));
     }
+    if ![p.melt.length, p.melt.clear].iter().all(|l| l.is_finite() && *l >= 0.0) {
+        return Err(PathError::BadParams("a seam melts over a length, clear of beads, not negative".into()));
+    }
     if !p.infill_angle.is_finite() {
         return Err(PathError::BadParams("infill angle must be finite".into()));
     }
@@ -332,9 +340,11 @@ pub fn trace(regions: &Regions, field: &Field<PathParams>) -> Result<Paths, Path
     let mut at: Point = [0.0, 0.0];
     // The dense beads of the layer below, and its supports' interface.
     let (mut beneath, mut interface_below) = (families::Beneath::default(), Vec::new());
+    let mut level_below = false;
     let mut passes = Vec::with_capacity(regions.passes.len());
     for layer in regions.layers() {
         let first = passes.len();
+        let level = layer.iter().all(|pass| pass.warp.is_zero());
         let parts: Vec<_> = layer.iter().map(|pass| island::parts(pass, field)).collect::<Result<_, _>>()?;
         let numbered: Vec<_> =
             layer.iter().zip(&parts).enumerate().map(|(k, (pass, parts))| (first + k, pass, parts)).collect();
@@ -354,7 +364,9 @@ pub fn trace(regions: &Regions, field: &Field<PathParams>) -> Result<Paths, Path
             }
             seams.commit();
             islands.extend(supports::islands(pass, field.base(), &columns, index, &interface_below)?);
-            let paths = order::sequence(islands, &mut at, &earlier);
+            let paths = order::sequence(islands, &mut at, &earlier, &|path| {
+                level && level_below && scarf::melts(path, field.base())
+            });
             earlier.extend(paths.iter().flat_map(crossing::segments));
             for path in paths.iter().filter(|p| p.role.kind == Kind::Solid) {
                 dense.extend(crossing::segments(path).into_iter().map(|(a, b)| (a, b, path.width)));
@@ -371,8 +383,10 @@ pub fn trace(regions: &Regions, field: &Field<PathParams>) -> Result<Paths, Path
         }
         beneath = families::Beneath::new(dense);
         interface_below = interface;
+        level_below = level;
     }
     spiral::wind(&mut passes, &regions.passes, field.base());
+    scarf::melt(&mut passes, field.base());
     Ok(Paths { carrier: regions.carrier.clone(), passes })
 }
 

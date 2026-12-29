@@ -62,11 +62,14 @@ pub struct Arc {
     pub turn: f64,
 }
 
-/// The plastic a move lays: what it is for, and how wide.
+/// The plastic a move lays: what it is for, how wide, and whether the nozzle lays it on its way up
+/// through the layer, as where a loop's seam melts, rather than on the layer's top.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Bead {
     pub role: Role,
     pub width: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub climbs: bool,
 }
 
 /// One move of the nozzle, with all it does.
