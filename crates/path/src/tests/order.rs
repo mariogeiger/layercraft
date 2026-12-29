@@ -90,3 +90,20 @@ fn a_strip_of_changing_thickness_is_one_bead_that_widens_with_it() {
     let two = filled(&|p| if p[0] < 10.0 { Role::SOLID } else { Role::TOP_SURFACE });
     assert_eq!(two.len(), 2);
 }
+
+#[test]
+fn every_layer_goes_round_the_islands_the_same_way() {
+    // Three posts in a row. Each layer began where the last one ended, to and fro: every other time
+    // the nozzle came back to a post at an end as soon as it had left it, still soft.
+    let post = |x: f64| cuboid("post", [x, 0.0, 0.0], [x + 8.0, 8.0, 3.0]);
+    let (_, paths) = paths_of(&Mesh { bodies: vec![post(0.0), post(45.0), post(90.0)], ..Mesh::default() });
+    let round = |pass: &PathPass| -> Vec<i64> {
+        let outer = pass.paths.iter().filter(|p| p.role == Role::OUTER_WALL);
+        outer.map(|p| (p.points[0][0] / 45.0).floor() as i64).collect()
+    };
+    let first = round(&paths.passes[0]);
+    assert_eq!(first.len(), 3);
+    for pass in &paths.passes {
+        assert_eq!(round(pass), first, "layer {}", pass.index);
+    }
+}

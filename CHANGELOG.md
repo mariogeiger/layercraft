@@ -2,6 +2,15 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.32.0
+
+### Changed
+
+- Every layer goes round the plate's islands the same way, from where the last one began. It went on
+  from where the last one ended, to and fro, so that every other time the nozzle came back to an
+  island as soon as it had left it: on three posts printed in 8.6 s a layer, the hastiest twentieth
+  of the beads got the next one after 2.9 s, and gets it after 8.7 s now, for 1 % more time.
+
 ## 0.31.0
 
 ### Changed

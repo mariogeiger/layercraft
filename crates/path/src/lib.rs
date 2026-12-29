@@ -10,7 +10,7 @@
 //! running from wall to wall and resting on those below. Bridges are strands one nozzle wide: side
 //! by side over air, where they hang; over sparse infill, where they rest, spaced to fill their
 //! layer exactly. Each island is printed whole (`island`), its walls hole by hole, each from the
-//! inside out (`nest`), but for a smooth loop laid first to melt its seam (`scarf`), then its infill, and islands follow the shortest way round; the beads of
+//! inside out (`nest`), but for a smooth loop laid first to melt its seam (`scarf`), then its infill, and islands follow the shortest way round, every layer from where the last began; the beads of
 //! each kind follow the tour that crosses laid beads least often, then travels least, the lines of
 //! a `monotone` face are laid in sweeps instead, each against the one before (`order`). A move
 //! that crosses a bead already laid at its height is marked (`crossing`). The first layer's beads
@@ -337,7 +337,8 @@ pub fn trace(regions: &Regions, field: &Field<PathParams>) -> Result<Paths, Path
         solids::Solids::of(&regions.passes, |l| l.supports.iter().chain(&l.support_interface).collect())?;
     let mut rolls = rolls::SolidRolls::new(&regions.passes, &solids);
     let mut seams = seam::Seams::default();
-    let mut at: Point = [0.0, 0.0];
+    // Where the nozzle began the layer before.
+    let mut began: Point = [0.0, 0.0];
     // The dense beads of the layer below, and its supports' interface.
     let (mut beneath, mut interface_below) = (families::Beneath::default(), Vec::new());
     let mut level_below = false;
@@ -345,6 +346,10 @@ pub fn trace(regions: &Regions, field: &Field<PathParams>) -> Result<Paths, Path
     for layer in regions.layers() {
         let first = passes.len();
         let level = layer.iter().all(|pass| pass.warp.is_zero());
+        // Each layer goes round as the last did, from where that began, not from where it ended: every
+        // island has a whole layer's time to cool, where going to and fro the nozzle would come back at
+        // once to the last one.
+        let mut at = began;
         let parts: Vec<_> = layer.iter().map(|pass| island::parts(pass, field)).collect::<Result<_, _>>()?;
         let numbered: Vec<_> =
             layer.iter().zip(&parts).enumerate().map(|(k, (pass, parts))| (first + k, pass, parts)).collect();
@@ -384,6 +389,8 @@ pub fn trace(regions: &Regions, field: &Field<PathParams>) -> Result<Paths, Path
         beneath = families::Beneath::new(dense);
         interface_below = interface;
         level_below = level;
+        let first_bead = passes.iter().skip(first).flat_map(|pass| &pass.paths).next();
+        began = first_bead.and_then(|path| path.points.first()).copied().unwrap_or(began);
     }
     spiral::wind(&mut passes, &regions.passes, field.base());
     scarf::melt(&mut passes, field.base());
