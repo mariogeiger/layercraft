@@ -45,6 +45,7 @@ fn region_params() -> RegionParams {
         min_sparse_area: 0.0,
         skin_span: 0.0,
         thinnest_wall: 0.3,
+        brim: Default::default(),
         supports: SupportParams {
             max_bridge: None,
             top_gap: 0.2,
@@ -920,4 +921,26 @@ fn a_move_is_marked_when_it_crosses_a_laid_bead() {
         &[([0.0, 5.0], [20.0, 5.0])],
     );
     assert!(earlier[1].travel_crosses);
+}
+
+#[test]
+fn a_brim_comes_first_from_the_outside_in_on_the_plate_alone() {
+    let mesh = Mesh { bodies: vec![cuboid("c", [0.0; 3], [10.0, 10.0, 1.0])], ..Mesh::default() };
+    let layering = Layering { first_layer_height: 0.2, layer_height: 0.2, foliation: None };
+    let mut p = region_params();
+    (p.brim.width, p.brim.gap) = (3.0, 0.1);
+    let regions = split(&section(&mesh, &layering).unwrap(), &Field::uniform(p)).unwrap();
+    let bare = paths_of(&mesh).1;
+    let paths = trace(&regions, &Field::uniform(PATHS)).unwrap();
+    let loops = regions.passes[0].brim.len();
+    let (brim, part) = paths.passes[0].paths.split_at(loops);
+    let left = |path: &Path| path.points.iter().map(|q| q[0]).fold(f64::MAX, f64::min);
+    assert!(loops > 5 && brim.iter().all(|path| path.closed && path.role == Role::SUPPORT));
+    assert!(brim.windows(2).all(|two| left(&two[0]) < left(&two[1]) && left(&two[1]) < 0.0));
+    // From loop to loop the nozzle steps in by about a bead.
+    assert!(brim.windows(2).all(|two| layercraft_geom::distance(two[0].points[0], two[1].points[0]) < 1.0));
+    // The part is laid as it is without.
+    assert_eq!(part.len(), bare.passes[0].paths.len());
+    assert!(paths.passes[1..].iter().zip(&bare.passes[1..]).all(|(a, b)| a.paths.len() == b.paths.len()));
+    assert!(paths.passes[1..].iter().flat_map(|l| &l.paths).all(|path| path.role != Role::SUPPORT));
 }

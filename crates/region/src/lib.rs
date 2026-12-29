@@ -17,7 +17,7 @@
 //! what is narrower than `skin_span` (`runs_on`). First-layer beads are wider, to grip the bed.
 //! With `one_wall_on_top`, inner walls stay only under the layer above, the top reaching the
 //! outer wall. A shape too thin for two walls is one bead (`slender`). A layer keeps the sections
-//! beside it and its `supports`; each shape is split by the parameters at its centroid, by filament.
+//! beside it and its `supports`, the first its `brim`; each shape is split by the parameters at its centroid, by filament.
 
 use layercraft_geom::{
     Carrier, GeomError, Moments, RESOLUTION_MM, Region, Shape, Warp, bead_spacing, difference, intersection,
@@ -29,9 +29,12 @@ use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use std::rc::Rc;
 
+mod brim;
 mod filaments;
 mod slender;
 mod supports;
+
+pub use brim::BrimParams;
 
 /// The rules that split a layer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -64,6 +67,9 @@ pub struct RegionParams {
     /// The thinnest wall laid, in mm, as one bead that wide: thinner, the shape takes no plastic.
     #[serde(default)]
     pub thinnest_wall: f64,
+    /// The loops round the part's foot that hold it to the plate and are peeled off after.
+    #[serde(default)]
+    pub brim: BrimParams,
     /// How the parts of layers that nothing holds up are supported: always, wherever a layer
     /// hangs, so that no bead is laid over air with nothing to hold it.
     pub supports: SupportParams,
@@ -142,6 +148,10 @@ pub struct RegionPass {
     /// The columns' top `interface_layers`, which span them and what they hold rests on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub support_interface: Region,
+    /// The centre lines of the brim's loops round all that stands on the plate, the one beside it
+    /// first; on the first pass alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub brim: Vec<Region>,
 }
 
 impl RegionPass {
@@ -234,6 +244,10 @@ fn check(params: &RegionParams) -> Result<(), RegionError> {
     // keeps the sparse infill off the air below.
     if params.top_layers == 0 || params.bottom_layers == 0 {
         return Err(RegionError::BadParams("a part needs a top and a bottom shell layer at least".into()));
+    }
+    let BrimParams { width, gap } = params.brim;
+    if !((0.0..=50.0).contains(&width) && (0.0..=1.0).contains(&gap)) {
+        return Err(RegionError::BadParams("a brim is 0 to 50 mm wide, 0 to 1 mm off the part".into()));
     }
     let s = &params.supports;
     let gap = |g: f64| g.is_finite() && (0.0..=10.0).contains(&g);
@@ -509,6 +523,14 @@ pub fn split(sections: &Sections, field: &Field<RegionParams>) -> Result<Regions
                 pass.supports = column.body;
                 pass.support_interface = column.interface;
             }
+        }
+        if i == 0
+            && let Some(first) = own.first()
+        {
+            let columns = own.iter().flat_map(|pass| pass.supports.iter().chain(&pass.support_interface));
+            let foot: Region = areas.iter().take(1).flatten().chain(columns).cloned().collect();
+            let brim = brim::loops(&foot, base, first.height)?;
+            own.iter_mut().take(1).for_each(|pass| pass.brim = brim.clone());
         }
         sparse_below = Some(sparse);
         passes.extend(own);

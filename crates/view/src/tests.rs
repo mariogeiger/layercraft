@@ -99,6 +99,7 @@ fn sections_and_regions_lie_at_mid_height_and_cover_their_area() {
         above: Vec::new(),
         supports: Vec::new(),
         support_interface: Vec::new(),
+        brim: Vec::new(),
     };
     let c = regions(&Regions { carrier: Default::default(), passes: vec![layer] }).unwrap();
     // The outer wall's two loops and the inner wall's one, four sides each.
@@ -213,6 +214,7 @@ fn a_bent_layer_is_drawn_on_its_bend() {
             above: Vec::new(),
             supports: Vec::new(),
             support_interface: Vec::new(),
+            brim: Vec::new(),
         }],
     };
     let c = regions(&r).unwrap();

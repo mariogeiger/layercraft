@@ -72,6 +72,10 @@ enum Command {
         /// layer (default: rolls).
         #[arg(long, value_enum)]
         infill: Option<Infill>,
+        /// How wide a brim to lay round the part's foot, in mm, to hold a tall or thin part to the
+        /// plate; it is peeled off after (default: none).
+        #[arg(long)]
+        brim: Option<f64>,
     },
     /// Print several programs together on one plate, layer by layer under one frame: program
     /// stages (.json) and G-code from any slicer (.gcode, .gcode.3mf), each already placed.
@@ -155,14 +159,16 @@ enum Infill {
 
 /// How a compile is made: layers kept `flat` or not, the sparse areas filled with `infill` or
 /// with the settings' rolls, the supports' columns in the material `column` or each in its own,
-/// their interface in the material `interface` or its column's. Supports are no choice: whatever
+/// their interface in the material `interface` or its column's, a brim `brim` mm wide or the
+/// settings'. Supports are no choice: whatever
 /// hangs stands on them.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Choices {
     flat: bool,
     infill: Option<Infill>,
     column: Option<usize>,
     interface: Option<usize>,
+    brim: Option<f64>,
 }
 
 /// The printer in `quality` and `materials` (one per material, comma separated) on the plate
@@ -174,7 +180,7 @@ fn setup(
     tune: Option<&Path>,
     choices: Choices,
 ) -> Result<Setup, String> {
-    let Choices { flat, infill, column, interface } = choices;
+    let Choices { flat, infill, column, interface, brim } = choices;
     let tuning = tune.map(pipeline::read_tuning).transpose()?.unwrap_or_default();
     let quality = settings::quality(quality)?;
     let plate = bed.map(settings::plate).transpose()?.unwrap_or(X2D.plate);
@@ -200,6 +206,9 @@ fn setup(
         }
         settings.region.supports.interface_material = interface;
         settings.region.supports.column_material = column;
+        if let Some(width) = brim {
+            settings.region.brim.width = width;
+        }
         Ok(settings)
     };
     let mut each = materials.split(',').map(read);
@@ -240,8 +249,9 @@ pub fn run(cli: Cli) -> Result<(), String> {
             colour,
             flat,
             infill,
+            brim,
         } => {
-            let choices = Choices { flat, infill, column: support, interface: support_interface };
+            let choices = Choices { flat, infill, column: support, interface: support_interface, brim };
             let s = setup(&p.quality, &p.material, p.bed.as_deref(), p.tune.as_deref(), choices)?;
             let at = match at {
                 Some(text) => parse_pair(&text)?,
@@ -270,7 +280,7 @@ pub fn run(cli: Cli) -> Result<(), String> {
             if let Some((stage, _)) = emit.iter().find(|(s, _)| *s != Stage::Program) {
                 return Err(format!("merge writes the program stage only, not {stage:?}"));
             }
-            let choices = Choices { flat: false, infill: None, column: None, interface: None };
+            let choices = Choices::default();
             let s = setup(&p.quality, &p.material, p.bed.as_deref(), p.tune.as_deref(), choices)?;
             let programs = inputs.iter().map(|p| pipeline::read_program(p)).collect::<Result<Vec<_>, _>>()?;
             let merged = layercraft_motion::merge(&programs, s.settings.motion.deretract_speed)
@@ -294,7 +304,7 @@ pub fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Command::Simulate { input, material, bed, all } => {
-            let choices = Choices { flat: false, infill: None, column: None, interface: None };
+            let choices = Choices::default();
             let s = setup(defaults::QUALITY, &material, bed.as_deref(), None, choices)?;
             print!("{}", crate::simulate::report(&pipeline::read_program(&input)?, &s, all)?);
             Ok(())
@@ -303,7 +313,7 @@ pub fn run(cli: Cli) -> Result<(), String> {
             let paths: layercraft_path::Paths = if pipeline::has_extension(&input, "json") {
                 pipeline::read_json(&input)?
             } else {
-                let choices = Choices { flat, infill, column: None, interface: None };
+                let choices = Choices { flat, infill, ..Choices::default() };
                 let s = setup(&p.quality, &p.material, p.bed.as_deref(), p.tune.as_deref(), choices)?;
                 let output = pipeline::run(Some(&input), plate_centre(&s), &s, None, &[])?;
                 output.paths.ok_or("no toolpaths")?

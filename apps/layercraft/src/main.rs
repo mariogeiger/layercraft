@@ -4,6 +4,7 @@
 //!                                           [--emit paths=p.json] [--from paths=p.json]
 //!                                           [--emit program=p.ply]  a stage as a picture
 //!                                           [--flat]  every layer flat, none bent
+//!                                           [--brim 5]  loops round the foot, to hold it down
 //!                                           [--colour #RRGGBB,…]  one per material (the 3MF's)
 //!                                           [--material petg-tr,pla]  one per material
 //!                                           [--support 2]  the supports in that filament

@@ -22,6 +22,7 @@ const PARAMS: RegionParams = RegionParams {
     min_sparse_area: 15.0,
     skin_span: 0.0,
     thinnest_wall: 0.3,
+    brim: BrimParams { width: 0.0, gap: 0.1 },
     supports: SUPPORTS,
 };
 
@@ -751,4 +752,33 @@ fn a_thin_wall_on_the_plate_is_drawn_in_only_as_far_as_leaves_a_bead() {
     assert!((first(0.7) - 9.8 * 0.5).abs() < 0.02, "{}", first(0.7));
     // 0.45 mm would leave 0.25: it stays whole.
     assert!((first(0.45) - 10.0 * 0.45).abs() < 0.02, "{}", first(0.45));
+}
+
+#[test]
+fn a_brim_lies_within_its_width_of_the_foot_and_out_of_narrow_holes() {
+    let square = |x: f64, side: f64| vec![[x, x], [x + side, x], [x + side, x + side], [x, x + side]];
+    let hole = |x: f64, side: f64| square(x, side).into_iter().rev().collect::<Vec<_>>();
+    let p = RegionParams { brim: BrimParams { width: 3.0, gap: 0.1 }, ..PARAMS };
+    // A block with a hole 2.5 mm wide, narrower than the brim, and one 10 mm wide.
+    let foot = vec![vec![square(0.0, 40.0), hole(5.0, 2.5), hole(20.0, 10.0)]];
+    let loops = brim::loops(&foot, &p, 0.2).unwrap();
+    // 2.9 mm of beads 0.4 wide, 0.3571 apart.
+    assert_eq!(loops.len(), 8);
+    for (k, centre) in loops.iter().enumerate() {
+        let out = 0.1 + 0.2 + k as f64 * bead_spacing(0.4, 0.2);
+        // Round the block and in its wide hole, never in the narrow one.
+        let [ring] = centre.as_slice() else { panic!("{} pieces", centre.len()) };
+        assert_eq!(ring.len(), 2, "loop {k}");
+        let low = |c: &Vec<[f64; 2]>| c.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+        assert!((low(&ring[0]) + out).abs() < 1e-3 && (low(&ring[1]) - 20.0 - out).abs() < 1e-3);
+    }
+    // What stands farther off changes nothing here.
+    let far = vec![vec![square(60.0, 5.0)]];
+    let both = brim::loops(&[foot.clone(), far.clone()].concat(), &p, 0.2).unwrap();
+    for ((all, one), other) in both.iter().zip(&loops).zip(brim::loops(&far, &p, 0.2).unwrap()) {
+        let apart = [one.clone(), other].concat();
+        assert!(area(&difference(all, &apart).unwrap()) + area(&difference(&apart, all).unwrap()) < 1e-3);
+    }
+    // None unless asked for.
+    assert!(brim::loops(&foot, &PARAMS, 0.2).unwrap().is_empty());
 }

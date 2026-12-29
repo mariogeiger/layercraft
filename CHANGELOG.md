@@ -2,6 +2,16 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.33.0
+
+### Added
+
+- `--brim MM` lays loops on the plate round the foot of what stands on it, as far out as asked, to
+  hold down a tall or thin part; they are peeled off after. One local law draws them: a place takes
+  plastic when it lies within that reach of the foot, a tenth of a millimetre off it. Holes narrower
+  than the reach stay clear. Asked for after a lampshade 217 mm tall on an edge 1 mm wide: 5 mm of
+  brim give its foot ten times the plastic on the plate, for half a gram.
+
 ## 0.32.0
 
 ### Changed

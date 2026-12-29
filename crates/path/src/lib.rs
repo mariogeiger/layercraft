@@ -16,9 +16,10 @@
 //! that crosses a bead already laid at its height is marked (`crossing`). The first layer's beads
 //! are all `first_layer_width` wide. Each wall segment carries the share of its bead that hangs
 //! past the layer below (`overhang`). Each island is traced by the parameters at its centroid. The
-//! supports are islands of their own (`supports`). A shape too thin for two walls is one bead along
+//! supports are islands of their own (`supports`), and the brim comes before all (`brim`). A shape too thin for two walls is one bead along
 //! its centre line (`slender`); layers that are one such ring each make a spiral (`spiral`).
 
+mod brim;
 mod crossing;
 mod families;
 mod frame;
@@ -369,10 +370,14 @@ pub fn trace(regions: &Regions, field: &Field<PathParams>) -> Result<Paths, Path
             }
             seams.commit();
             islands.extend(supports::islands(pass, field.base(), &columns, index, &interface_below)?);
-            let paths = order::sequence(islands, &mut at, &earlier, &|path| {
+            let brim = brim::islands(pass, field.base(), &islands);
+            let mut paths = order::sequence(brim, &mut at, &earlier, &|_| false);
+            earlier.extend(paths.iter().flat_map(crossing::segments));
+            let part = order::sequence(islands, &mut at, &earlier, &|path| {
                 level && level_below && scarf::melts(path, field.base())
             });
-            earlier.extend(paths.iter().flat_map(crossing::segments));
+            earlier.extend(part.iter().flat_map(crossing::segments));
+            paths.extend(part);
             for path in paths.iter().filter(|p| p.role.kind == Kind::Solid) {
                 dense.extend(crossing::segments(path).into_iter().map(|(a, b)| (a, b, path.width)));
             }

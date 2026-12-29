@@ -278,6 +278,9 @@ pub fn regions(regions: &Regions) -> Result<Complex<0, 2, 2>, ViewError> {
                 polyline(&mut c, contour, true, z, &bend, [index, role])?;
             }
         }
+        for contour in layer.brim.iter().flatten().flatten() {
+            polyline(&mut c, contour, true, z, &bend, [index, role_code(Role::SUPPORT)])?;
+        }
         fill(&mut c, &layer.slender, z, &bend, [index, role_code(Role::OUTER_WALL)])?;
         let roles = [
             Role::TOP_SURFACE,

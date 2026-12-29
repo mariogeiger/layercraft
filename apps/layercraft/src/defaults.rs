@@ -9,7 +9,7 @@
 
 use layercraft_motion::RoleMotion;
 use layercraft_path::{Face, SupportLines};
-use layercraft_region::SupportParams;
+use layercraft_region::{BrimParams, SupportParams};
 
 /// What the command line prints with when it names nothing else.
 pub const QUALITY: &str = "0.20";
@@ -149,6 +149,8 @@ pub struct Quality {
     pub seam_gap: f64,
     /// How long the wedges are that a smooth loop melts its seam in.
     pub melted_seam: f64,
+    /// Loops round the part's foot, when asked for.
+    pub brim: BrimParams,
     pub supports: SupportParams,
     pub support_lines: SupportLines,
     pub motion: Motion,
@@ -308,6 +310,9 @@ const STANDARD: Quality = Quality {
     seam_gap: 0.06,
     // A hundred times the height it climbs.
     melted_seam: 20.0,
+    // None unless asked for: what stands on the plate mostly holds, and a brim is cut off by hand.
+    // Its gap is under the first layer's squash, so that it touches the part without welding to it.
+    brim: BrimParams { width: 0.0, gap: 0.1 },
     // A strand held at both ends bridges any length, slowly (`motion.bridge`).
     supports: SupportParams {
         max_bridge: None,

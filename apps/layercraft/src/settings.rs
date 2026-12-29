@@ -142,6 +142,7 @@ pub fn read(
             min_sparse_area: q.min_sparse_area,
             skin_span: q.skin_span,
             thinnest_wall: w.thinnest_wall,
+            brim: q.brim,
             supports: q.supports.clone(),
         },
         path: PathParams {
