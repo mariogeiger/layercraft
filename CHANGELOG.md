@@ -2,6 +2,15 @@
 
 All notable user-visible changes to this project are documented here.
 
+## 0.33.1
+
+### Fixed
+
+- A plate of separate pieces costs the regions stage no more than its pieces do. One wide skin on a
+  layer had the infill of every other piece there searched for bands to run across: on sixteen
+  pieces the stage took 311 s, and takes 185 s now, for the same regions. A rounded corner of
+  infill within 2 mm of such a band no longer cuts a notch in the skin that runs on across it.
+
 ## 0.33.0
 
 ### Added

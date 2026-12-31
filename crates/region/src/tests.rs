@@ -7,6 +7,7 @@ use layercraft_mesh::Mesh;
 use layercraft_mesh::solids::cuboid;
 use layercraft_section::{Layering, section};
 use layercraft_tune::Field;
+use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2};
 
 const PARAMS: RegionParams = RegionParams {
     walls: 2,
@@ -300,6 +301,25 @@ fn a_skin_runs_on_under_a_narrow_post() {
         assert!(area(&regions.passes[8].sparse) > 1000.0);
         assert!(area(&regions.passes[20].sparse) > 20.0, "{side} mm post");
     }
+}
+
+#[test]
+fn an_island_of_infill_runs_on_whatever_stands_beside_it() {
+    // A band 3 mm wide lies along a wide skin, and past its other side the corner of a square
+    // island, rounded by the span's half. Opened with the band, the square would grow back a sharp
+    // corner over it, and every island of the plate would be opened for the one skin.
+    let along = |u: f64, v: f64| [(u + v) * FRAC_1_SQRT_2, (u - v) * FRAC_1_SQRT_2];
+    let block =
+        |u0: f64, u1: f64, v: f64| vec![vec![along(u0, v), along(u1, v), along(u1, -v), along(u0, -v)]];
+    let arc = (0..=16).map(|k| f64::from(k) * FRAC_PI_2 / 16.0);
+    let corner = arc.map(|a| [35.0 + 5.0 * a.cos(), 35.0 + 5.0 * a.sin()]);
+    let square = vec![[[0.0, 0.0], [40.0, 0.0]].into_iter().chain(corner).chain([[0.0, 40.0]]).collect()];
+    // The rounding ends 35 √2 + 5 = 54.5 mm out along the diagonal, the sharp corner 56.6 mm.
+    let band = block(55.0, 58.0, 10.0);
+    let skin = vec![block(58.0, 78.0, 10.0)];
+    let alone = runs_on(&skin, &vec![band.clone()], 10.0).unwrap();
+    assert!(close(area(&alone), 60.0), "{}", area(&alone));
+    assert_eq!(runs_on(&skin, &vec![square, band], 10.0).unwrap(), alone);
 }
 
 #[test]

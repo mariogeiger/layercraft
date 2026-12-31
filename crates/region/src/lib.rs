@@ -555,7 +555,9 @@ struct Around<'a> {
 /// Where the shells run on over the sparse infill `deep`: its parts narrower than `span` that
 /// touch a shell wider than `span`. Under a rib or a post the inside goes on, so the skin around
 /// it would stop, every strand cut in two, and start again past it. A shell that is itself narrow,
-/// the ring under a slope, runs on across nothing: it would fill a whole cone.
+/// the ring under a slope, runs on across nothing: it would fill a whole cone. An island of
+/// infill has parts that touch such a shell only where it touches one itself, so no other piece
+/// on the plate has it opened.
 fn runs_on(shells: &Region, deep: &Region, span: f64) -> Result<Region, RegionError> {
     let skin = opening(shells, span / 2.0)?;
     if span <= 0.0 || skin.is_empty() || deep.is_empty() {
@@ -563,11 +565,18 @@ fn runs_on(shells: &Region, deep: &Region, span: f64) -> Result<Region, RegionEr
     }
     // Shapes that share an edge overlap once one is grown by more than a sliver.
     let reach = offset(&skin, 10.0 * RESOLUTION_MM)?;
+    let touches = |shape: &Region| Ok::<_, GeomError>(!intersection(shape, &reach)?.is_empty());
     let mut crossed = Vec::new();
-    for shape in difference(deep, &opening(deep, span / 2.0)?)? {
-        let shape = vec![shape];
-        if !intersection(&shape, &reach)?.is_empty() {
-            crossed.extend(shape);
+    for island in deep {
+        let island = vec![island.clone()];
+        if !touches(&island)? {
+            continue;
+        }
+        for narrow in difference(&island, &opening(&island, span / 2.0)?)? {
+            let narrow = vec![narrow];
+            if touches(&narrow)? {
+                crossed.extend(narrow);
+            }
         }
     }
     Ok(crossed)
